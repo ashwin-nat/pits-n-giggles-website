@@ -138,7 +138,7 @@ const platforms = [
             return (
               <a
                 href="/releases"
-                class={`platform-tile block relative bg-secondary-900/50 backdrop-blur-sm border ${platform.borderColor} rounded-lg p-6 text-center transition-all duration-300 cursor-pointer hover:shadow-card hover:border-opacity-40 no-underline`}
+                class={`platform-tile block relative bg-secondary-900/50 backdrop-blur-xs border ${platform.borderColor} rounded-lg p-6 text-center transition-all duration-300 cursor-pointer hover:shadow-card hover:border-opacity-40 no-underline`}
                 data-platform={platform.name.toLowerCase()}
               >
                 <div class={`platform-icon ${platform.bgColor} w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 transition-all duration-300`}>
@@ -154,7 +154,7 @@ const platforms = [
           } else {
             return (
               <div
-                class={`platform-tile relative bg-secondary-900/50 backdrop-blur-sm border ${platform.borderColor} rounded-lg p-6 text-center transition-all duration-300 cursor-default`}
+                class={`platform-tile relative bg-secondary-900/50 backdrop-blur-xs border ${platform.borderColor} rounded-lg p-6 text-center transition-all duration-300 cursor-default`}
                 data-platform={platform.name.toLowerCase()}
               >
                 <div class={`platform-icon ${platform.bgColor} w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 transition-all duration-300`}>
@@ -237,6 +237,8 @@ const platforms = [
 </script>
 
 <style>
+  @reference "../styles/global.css";
+
   /* Subtle hover effects only for available platforms (anchor tags) */
   a.platform-tile:hover {
     background: rgba(26, 26, 26, 0.8);
