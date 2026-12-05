@@ -116,3 +116,17 @@
     box-shadow: none;
   }
 }
+
+/* Inline code as the blog has it: white on the site's dark grey. Starlight's default, the text's grey on
+   a lighter grey, is hard to read. Code blocks keep their own colours, and code in a link its colour. */
+@layer components {
+  .sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+    background-color: var(--color-secondary-800);
+    color: var(--color-white);
+    border-radius: 0.25rem;
+  }
+
+  .sl-markdown-content a code:not(:where(.not-content *)) {
+    color: inherit;
+  }
+}
