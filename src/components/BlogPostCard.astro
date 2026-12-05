@@ -12,8 +12,8 @@ const { post, loading = 'lazy' } = Astro.props;
 const formattedDate = dayjs(post.data.pubDate).format('MMMM D, YYYY');
 ---
 
-<article class="bg-secondary-900/50 backdrop-blur-sm border border-secondary-800 rounded-lg overflow-hidden transition-all duration-300 hover:shadow-card hover:border-secondary-700 group prose prose-slate dark:prose-invert max-w-none" data-category={post.data.category}>
-  <a href={`/blog/${post.slug}`} class="block no-underline">
+<article class="bg-secondary-900/50 backdrop-blur-xs border border-secondary-800 rounded-lg overflow-hidden transition-all duration-300 hover:shadow-card hover:border-secondary-700 group prose prose-slate dark:prose-invert max-w-none" data-category={post.data.category}>
+  <a href={`/blog/${post.id}`} class="block no-underline">
     <div class="relative h-48 overflow-hidden">
       <Image
         src={post.data.image}
@@ -29,7 +29,7 @@ const formattedDate = dayjs(post.data.pubDate).format('MMMM D, YYYY');
     <div class="p-6">
       <div class="flex gap-2 mb-3">
         {post.data.tags.slice(0, 2).map((tag: string) => (
-          <span class="text-xs px-2 py-1 bg-secondary-800 text-secondary-300 rounded">{tag}</span>
+          <span class="text-xs px-2 py-1 bg-secondary-800 text-secondary-300 rounded-sm">{tag}</span>
         ))}
       </div>
       <h2 class="text-xl font-semibold text-white mb-2 group-hover:text-accent-400 transition-colors">{post.data.title}</h2>

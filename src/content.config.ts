@@ -1,7 +1,10 @@
-import { z, defineCollection } from 'astro:content';
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
 
 // Define the schema for blog posts
 const blogCollection = defineCollection({
+  loader: glob({ pattern: '**/[^_]*.{md,mdx}', base: './src/content/blog' }),
   schema: ({ image }) => z.object({
     title: z.string(),
     description: z.string(),
@@ -19,7 +22,7 @@ const blogCollection = defineCollection({
 
 // Define the schema for about content
 const aboutCollection = defineCollection({
-  type: 'content',
+  loader: glob({ pattern: '**/[^_]*.{md,mdx}', base: './src/content/about' }),
   schema: z.object({
     title: z.string(),
     lastUpdated: z.date(),
@@ -28,7 +31,7 @@ const aboutCollection = defineCollection({
 
 // Define the schema for FAQ entries
 const faqCollection = defineCollection({
-  type: 'content',
+  loader: glob({ pattern: '**/[^_]*.{md,mdx}', base: './src/content/faq' }),
   schema: z.object({
     title: z.string(),
     category: z.string(),

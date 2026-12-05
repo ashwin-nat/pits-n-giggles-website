@@ -22,7 +22,7 @@ const categoryNames = [...categoryMap.keys()].sort();
 
 // Build search index payload
 const searchEntries: FAQSearchEntry[] = allEntries.map(e => ({
-  id: e.slug.split('/').pop() || e.slug,
+  id: e.id.split('/').pop() || e.id,
   title: e.data.title,
   category: e.data.category,
   tags: e.data.tags ?? [],
@@ -32,7 +32,7 @@ const searchEntries: FAQSearchEntry[] = allEntries.map(e => ({
 // Pull a short plain-text excerpt from the entry body for JSON-LD's
 // acceptedAnswer.text, skipping JSX/MDX component blocks and markdown syntax.
 function excerptFor(entry: (typeof allEntries)[number]): string {
-  const firstProseBlock = entry.body
+  const firstProseBlock = entry.body!
     .split(/\n\s*\n/)
     .map(block => block.trim())
     .find(block => block.length > 0 && !block.startsWith('<'));
@@ -79,7 +79,7 @@ function excerptFor(entry: (typeof allEntries)[number]): string {
           <h1 class="mb-3 text-4xl font-bold text-white">
             Frequently Asked Questions
           </h1>
-          <div class="mb-5 h-1 w-16 rounded bg-primary-500"></div>
+          <div class="mb-5 h-1 w-16 rounded-sm bg-primary-500"></div>
           <p class="font-body text-secondary-300">
             Everything you need to get Pits n' Giggles up and running. Can't find what you're looking for?
             <a href="/blog" class="text-accent-400 hover:underline">Check the blog</a> for in-depth guides.
