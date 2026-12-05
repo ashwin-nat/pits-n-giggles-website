@@ -38,6 +38,8 @@ export default defineConfig({
           entryPoints: ['./typedoc/pngt.d.ts', './typedoc/pngt-node.d.ts'],
           tsconfig: './tsconfig.typedoc.json',
           typeDoc: {
+            // Drops constructors and members inherited from Error (see typedoc/plugin.mjs).
+            plugin: ['./typedoc/plugin.mjs'],
             // The overview page at reference/typescript/ itself, rather than at .../readme/.
             entryFileName: 'index',
             // "Defined in: .../dist/index.d.ts:36" says nothing to a reader of the docs.
