@@ -38,6 +38,11 @@ export default defineConfig({
           label: 'Format',
           items: ['docs/pngt/sensors', 'docs/pngt/spec', 'docs/pngt/format-changelog'],
         },
+        // Temporary sample content for styling the docs. Remove before the docs ship.
+        {
+          label: 'Samples',
+          items: ['docs/pngt/samples/malloc', 'docs/pngt/samples/calloc', 'docs/pngt/samples/free'],
+        },
       ],
     }),
     mdx(),
