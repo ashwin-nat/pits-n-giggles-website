@@ -8,6 +8,8 @@ import sitemap from '@astrojs/sitemap';
 // https://astro.build/config
 export default defineConfig({
   integrations: [mdx(), sitemap()],
+  // Astro 7's default ('jsx') drops spaces between inline elements and the text around them.
+  compressHTML: true,
   markdown: {
     shikiConfig: {
       theme: 'dracula',
