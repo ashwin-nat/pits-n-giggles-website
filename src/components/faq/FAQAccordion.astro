@@ -1,5 +1,5 @@
 ---
-import type { CollectionEntry } from 'astro:content';
+import { render, type CollectionEntry } from 'astro:content';
 import Callout from './Callout.astro';
 import Badge from './Badge.astro';
 import PlatformTabs from './PlatformTabs.astro';
@@ -10,10 +10,10 @@ interface Props {
 }
 
 const { entry } = Astro.props;
-const { Content } = await entry.render();
+const { Content } = await render(entry);
 
 // Use the last path segment as the anchor id (e.g. "getting-started/installation" → "installation")
-const anchorId = entry.slug.split('/').pop() || entry.slug;
+const anchorId = entry.id.split('/').pop() || entry.id;
 ---
 
 <div

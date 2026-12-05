@@ -85,7 +85,7 @@ const screenshots = [
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
         {screenshots.map((screenshot, index) => (
           <div class="group cursor-pointer" data-screenshot data-index={index}>
-            <div class="bg-secondary-900/50 backdrop-blur-sm border border-secondary-800 rounded-lg overflow-hidden transition-all duration-300 hover:shadow-lg hover:border-secondary-700">
+            <div class="bg-secondary-900/50 backdrop-blur-xs border border-secondary-800 rounded-lg overflow-hidden transition-all duration-300 hover:shadow-lg hover:border-secondary-700">
               <div class="aspect-video relative overflow-hidden">
                 <Image
                   src={screenshot.src}
