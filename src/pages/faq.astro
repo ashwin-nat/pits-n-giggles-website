@@ -22,7 +22,7 @@ const categoryNames = [...categoryMap.keys()].sort();
 
 // Build search index payload
 const searchEntries: FAQSearchEntry[] = allEntries.map(e => ({
-  id: e.slug.split('/').pop() || e.slug,
+  id: e.id.split('/').pop() || e.id,
   title: e.data.title,
   category: e.data.category,
   tags: e.data.tags ?? [],

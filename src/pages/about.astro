@@ -1,9 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { getEntry } from 'astro:content';
+import { getEntry, render } from 'astro:content';
 
 const aboutEntry = await getEntry('about', 'index');
-const { Content, headings } = await aboutEntry.render();
+const { Content, headings } = await render(aboutEntry);
 
 // Filter headings for table of contents (only h2 and h3)
 const tocHeadings = headings.filter(heading => heading.depth >= 2 && heading.depth <= 3);
