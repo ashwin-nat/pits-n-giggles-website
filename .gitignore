@@ -26,6 +26,8 @@ pnpm-debug.log*
 # temp python scripts
 *.pyc
 *.py
+# ...but not the docs:sync helper
+!scripts/pngt_reference.py
 __pycache__/
 
 # poetry configs

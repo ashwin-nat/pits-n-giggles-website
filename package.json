@@ -10,7 +10,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "docs:sync": "node scripts/pngt-docs-sync.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.1.6",
@@ -32,6 +33,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@pits_n_giggles/pngt": "0.1.1",
     "@tailwindcss/typography": "^0.5.20"
   }
 }
