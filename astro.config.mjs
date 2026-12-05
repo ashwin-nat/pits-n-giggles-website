@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import mdx from '@astrojs/mdx';
 import starlight from '@astrojs/starlight';
+import starlightTypeDoc, { typeDocSidebarGroup } from 'starlight-typedoc';
 
 import sitemap from '@astrojs/sitemap';
 
@@ -29,6 +30,29 @@ export default defineConfig({
       // Expressive Code would take over every code block on the site, the blog's included. Turned off,
       // the docs use the same Shiki setup (markdown.shikiConfig) as the blog.
       expressiveCode: false,
+      plugins: [
+        // The TypeScript reference, generated at build from the pinned @pits_n_giggles/pngt's types.
+        // Its output is gitignored.
+        starlightTypeDoc({
+          // One per import path, named after it (see typedoc/README.md).
+          entryPoints: ['./typedoc/pngt.d.ts', './typedoc/pngt-node.d.ts'],
+          tsconfig: './tsconfig.typedoc.json',
+          typeDoc: {
+            // The overview page at reference/typescript/ itself, rather than at .../readme/.
+            entryFileName: 'index',
+            // "Defined in: .../dist/index.d.ts:36" says nothing to a reader of the docs.
+            disableSources: true,
+            // Signatures as code blocks and members as tables, like the Python reference.
+            useCodeBlocks: true,
+            parametersFormat: 'table',
+            interfacePropertiesFormat: 'table',
+            classPropertiesFormat: 'table',
+            typeDeclarationFormat: 'table',
+          },
+          output: 'docs/pngt/reference/typescript',
+          sidebar: { label: 'TypeScript' },
+        }),
+      ],
       sidebar: [
         {
           label: 'Guide',
@@ -43,7 +67,8 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Python', slug: 'docs/pngt/reference/python' },
-            { label: 'TypeScript', slug: 'docs/pngt/reference/typescript' },
+            // Filled in by starlight-typedoc.
+            typeDocSidebarGroup,
           ],
         },
         {

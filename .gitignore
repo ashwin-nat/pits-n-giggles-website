@@ -33,3 +33,5 @@ __pycache__/
 # poetry configs
 *.toml
 *.lock
+# Generated at build by starlight-typedoc
+src/content/docs/docs/pngt/reference/typescript/

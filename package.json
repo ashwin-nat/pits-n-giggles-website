@@ -34,6 +34,10 @@
   },
   "devDependencies": {
     "@pits_n_giggles/pngt": "0.1.1",
-    "@tailwindcss/typography": "^0.5.20"
+    "@tailwindcss/typography": "^0.5.20",
+    "starlight-typedoc": "~0.23.3",
+    "typedoc": "~0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typescript": "~5.9"
   }
 }
