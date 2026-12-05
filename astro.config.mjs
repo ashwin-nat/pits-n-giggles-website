@@ -2,14 +2,29 @@
 import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import mdx from '@astrojs/mdx';
+import starlight from '@astrojs/starlight';
 
 import sitemap from '@astrojs/sitemap';
 
 // https://astro.build/config
 export default defineConfig({
-  integrations: [mdx(), sitemap()],
+  integrations: [
+    // The pngt docs, under /docs/pngt/. Everything else is the site's own pages.
+    starlight({
+      title: 'pngt docs',
+      // The site has its own 404 page.
+      disable404Route: true,
+      // Expressive Code would take over every code block on the site, the blog's included. Turned off,
+      // the docs use the same Shiki setup (markdown.shikiConfig) as the blog.
+      expressiveCode: false,
+    }),
+    mdx(),
+    sitemap(),
+  ],
   // Astro 7's default ('jsx') drops spaces between inline elements and the text around them.
   compressHTML: true,
+  // Left unset, Starlight turns on prefetching for every link on the site.
+  prefetch: false,
   markdown: {
     shikiConfig: {
       theme: 'dracula',
