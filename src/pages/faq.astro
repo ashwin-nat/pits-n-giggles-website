@@ -32,7 +32,7 @@ const searchEntries: FAQSearchEntry[] = allEntries.map(e => ({
 // Pull a short plain-text excerpt from the entry body for JSON-LD's
 // acceptedAnswer.text, skipping JSX/MDX component blocks and markdown syntax.
 function excerptFor(entry: (typeof allEntries)[number]): string {
-  const firstProseBlock = entry.body
+  const firstProseBlock = entry.body!
     .split(/\n\s*\n/)
     .map(block => block.trim())
     .find(block => block.length > 0 && !block.startsWith('<'));

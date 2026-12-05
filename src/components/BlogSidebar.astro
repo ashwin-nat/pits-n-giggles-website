@@ -15,7 +15,8 @@ const allBlogPosts = await getCollection('blog');
 
 // Sort posts by date (newest first)
 const sortedPosts = allBlogPosts.sort((a, b) => 
-  new Date(b.data.pubDate).getTime() - new Date(a.data.pubDate).getTime()
+  new Date(b.data.pubDate).getTime() - new Date(a.data.pubDate).getTime() ||
+  a.id.localeCompare(b.id)
 );
 
 // Group posts by category (using the category field)
