@@ -1,0 +1,15 @@
+---
+// Starlight's page frame, then the site's footer under the whole page, beside the fixed sidebar
+// rather than in the narrow content column. Starlight's own footer (previous / next) is unchanged.
+import Default from '@astrojs/starlight/components/PageFrame.astro';
+import SiteFooter from '../Footer.astro';
+---
+
+<Default>
+  <slot name="header" slot="header" />
+  <slot name="sidebar" slot="sidebar" />
+  <slot />
+</Default>
+<div class="site-footer-frame">
+  <SiteFooter />
+</div>

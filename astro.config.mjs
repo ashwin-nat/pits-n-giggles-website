@@ -11,7 +11,19 @@ export default defineConfig({
   integrations: [
     // The pngt docs, under /docs/pngt/. Everything else is the site's own pages.
     starlight({
-      title: 'pngt docs',
+      title: "pngt docs | Pits n' Giggles",
+      favicon: '/logo.png',
+      customCss: ['./src/styles/docs.css'],
+      // The site's look: its NavBar, footer, fonts and analytics, dark only.
+      components: {
+        Head: './src/components/starlight/Head.astro',
+        Header: './src/components/starlight/Header.astro',
+        PageFrame: './src/components/starlight/PageFrame.astro',
+        Sidebar: './src/components/starlight/Sidebar.astro',
+        MobileMenuFooter: './src/components/starlight/MobileMenuFooter.astro',
+        ThemeProvider: './src/components/starlight/ThemeProvider.astro',
+        ThemeSelect: './src/components/starlight/ThemeSelect.astro',
+      },
       // The site has its own 404 page.
       disable404Route: true,
       // Expressive Code would take over every code block on the site, the blog's included. Turned off,
