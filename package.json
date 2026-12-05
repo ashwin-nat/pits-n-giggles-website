@@ -10,14 +10,14 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/mdx": "^2.3.1",
-    "@astrojs/sitemap": "^3.4.0",
-    "@astrojs/tailwind": "^5.1.0",
+    "@astrojs/mdx": "^4.3.14",
+    "@astrojs/sitemap": "^3.7.7",
+    "@astrojs/tailwind": "^6.0.2",
     "@fontsource/montserrat": "^5.0.16",
     "@fontsource/source-sans-pro": "^5.0.8",
     "@vercel/analytics": "^1.5.0",
     "@vercel/speed-insights": "^1.1.0",
-    "astro": "^4.16.18",
+    "astro": "^5.18.2",
     "dayjs": "^1.11.10",
     "fuse.js": "^7.3.0",
     "marked": "^15.0.11",
