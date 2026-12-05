@@ -17,6 +17,28 @@ export default defineConfig({
       // Expressive Code would take over every code block on the site, the blog's included. Turned off,
       // the docs use the same Shiki setup (markdown.shikiConfig) as the blog.
       expressiveCode: false,
+      sidebar: [
+        {
+          label: 'Guide',
+          items: [
+            { label: 'Overview', slug: 'docs/pngt' },
+            'docs/pngt/getting-started',
+            'docs/pngt/concepts',
+            'docs/pngt/examples',
+          ],
+        },
+        {
+          label: 'Reference',
+          items: [
+            { label: 'Python', slug: 'docs/pngt/reference/python' },
+            { label: 'TypeScript', slug: 'docs/pngt/reference/typescript' },
+          ],
+        },
+        {
+          label: 'Format',
+          items: ['docs/pngt/sensors', 'docs/pngt/spec', 'docs/pngt/format-changelog'],
+        },
+      ],
     }),
     mdx(),
     sitemap(),
