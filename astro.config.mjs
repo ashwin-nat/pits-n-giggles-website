@@ -70,7 +70,15 @@ export default defineConfig({
         {
           label: 'Reference',
           items: [
-            { label: 'Python', slug: 'docs/pngt/reference/python' },
+            // A page per name, written by docs:sync, grouped as the TypeScript reference is.
+            {
+              label: 'Python',
+              items: ['functions', 'classes', 'constants', 'exceptions'].map((group) => ({
+                label: group[0].toUpperCase() + group.slice(1),
+                collapsed: true,
+                items: [{ autogenerate: { directory: `docs/pngt/reference/python/${group}` } }],
+              })),
+            },
             // Filled in by starlight-typedoc.
             typeDocSidebarGroup,
           ],

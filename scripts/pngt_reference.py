@@ -1,15 +1,20 @@
-"""Writes the body of the pngt Python reference page (MDX) from the installed `pngt` package.
+"""Writes the pngt Python reference pages (MDX bodies) from the installed `pngt` package, as JSON.
 
 Run by scripts/pngt-docs-sync.mjs, inside a venv holding `pngt` and `griffe`:
 
-    python -I pngt_reference.py <out.mdx>
+    python -I pngt_reference.py <out.json> <base route>
 
-Every name in `pngt.__all__`, with its signature and docstring as written. Classes list their public
-fields, properties and methods, inherited ones included (`Lap` from the unexported `LapMetadata`).
-The sync script adds the frontmatter.
+One page per name in `pngt.__all__`, under functions/, classes/, constants/ or exceptions/, with its
+signature and docstring as written; and an overview listing them. Classes list their public fields,
+properties and methods, inherited ones included (`Lap` from the unexported `LapMetadata`). Exported
+names in type cells link to their pages, under <base route>. The sync script adds the frontmatter.
+
+Output: {"overview": body, "pages": [{"path", "title", "description", "body"}]}, `path` relative to the
+base, e.g. "classes/pngtfile".
 """
 
 import ast
+import json
 import re
 import sys
 
@@ -157,12 +162,43 @@ def class_line(cls, exported: set) -> str:
     return f"class {cls.name}({', '.join(bases)})" if bases else f"class {cls.name}"
 
 
+GROUPS = {"functions": "Functions", "classes": "Classes", "constants": "Constants",
+          "exceptions": "Exceptions"}
+
+
+class Links:
+    """Where each exported name's page is, for linking names in type cells."""
+
+    def __init__(self, base: str, group_of: dict) -> None:
+        self.base = base
+        self.group_of = group_of
+
+    def url(self, name: str) -> str:
+        return f"{self.base}/{self.group_of[name]}/{name.lower()}/"
+
+    def type_md(self, annotation: str) -> str:
+        """An annotation as inline code, with each exported name in it a link to its page:
+        `Optional[SessionBest]` becomes `Optional[`, a linked `SessionBest`, and `]`."""
+        out, plain = [], ""
+        for part in re.split(r"([A-Za-z_][A-Za-z0-9_]*)", annotation):
+            if part in self.group_of:
+                if plain:
+                    out.append(f"`{table_cell(plain)}`")
+                    plain = ""
+                out.append(f"[`{part}`]({self.url(part)})")
+            else:
+                plain += part
+        if plain:
+            out.append(f"`{table_cell(plain)}`")
+        return "".join(out)
+
+
 def block(heading: str, code: str, doc: str) -> list:
-    out = [heading, "", f"```python\n{code}\n```", ""]
+    out = ([heading, ""] if heading else []) + [f"```python\n{code}\n```", ""]
     return out + [doc, ""] if doc else out
 
 
-def fields_table(cls, fields: list, attribute_docs: dict) -> list:
+def fields_table(cls, fields: list, attribute_docs: dict, links: Links) -> list:
     is_enum = any(str(b) == "Enum" for b in cls.bases)
     # A dataclass field's value is its default. Anywhere else it's whatever __init__ assigns: not shown.
     is_dataclass = any("dataclass" in str(d.value) for d in cls.decorators)
@@ -171,21 +207,21 @@ def fields_table(cls, fields: list, attribute_docs: dict) -> list:
     with_docs = any(descriptions.values())
 
     if is_enum:
-        header = ["Member", "Value"]
+        heading, header = "Members", ["Member", "Value"]
     elif is_dataclass:
-        header = ["Field", "Type", "Default"]
+        heading, header = "Fields", ["Field", "Type", "Default"]
     else:
-        header = ["Attribute", "Type"]
+        heading, header = "Attributes", ["Attribute", "Type"]
     if with_docs:
         header.append("Description")
 
-    out = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    out = [f"## {heading}", "", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for f in fields:
         row = [f"`{f.name}`"]
         if is_enum:
             row.append(f"`{table_cell(str(f.value))}`")
         else:
-            row.append(f"`{table_cell(str(f.annotation))}`" if f.annotation is not None else "")
+            row.append(links.type_md(str(f.annotation)) if f.annotation is not None else "")
             if is_dataclass:
                 default = default_of(f)
                 row.append(f"`{table_cell(default)}`" if default else "")
@@ -195,9 +231,9 @@ def fields_table(cls, fields: list, attribute_docs: dict) -> list:
     return out + [""]
 
 
-def render_class(cls, exported: set) -> list:
+def class_body(cls, exported: set, links: Links) -> list:
     doc, attribute_docs = docstring(cls)
-    out = block(f"### {cls.name}", class_line(cls, exported), doc)
+    out = block("", class_line(cls, exported), doc)
 
     members = [target(m) for name, m in cls.all_members.items() if not name.startswith("_")]
     fields = [m for m in members if m.is_attribute and "property" not in m.labels]
@@ -205,15 +241,34 @@ def render_class(cls, exported: set) -> list:
     methods = [m for m in members if m.is_function]
 
     if fields:
-        out += fields_table(cls, fields, attribute_docs)
-    for p in properties:
-        out += block(f"#### {cls.name}.{p.name}", f"{p.name}: {p.annotation}", docstring(p)[0])
-    for m in methods:
-        out += block(f"#### {cls.name}.{m.name}()", signature(m, m.name), docstring(m)[0])
+        out += fields_table(cls, fields, attribute_docs, links)
+    if properties:
+        out += ["## Properties", ""]
+        for p in properties:
+            out += block(f"### {p.name}", f"{p.name}: {p.annotation}", docstring(p)[0])
+    if methods:
+        out += ["## Methods", ""]
+        for m in methods:
+            out += block(f"### {m.name}()", signature(m, m.name), docstring(m)[0])
     return out
 
 
-def main(out_path: str) -> None:
+def summary(obj) -> str:
+    """The docstring's first sentence, as plain text, or "" without one."""
+    if not obj.docstring:
+        return ""
+    first = re.split(r"\n\s*\n", obj.docstring.value.strip())[0].replace("\n", " ")
+    match = re.match(r"(.+?\.)(?<!e\.g\.)(?<!i\.e\.)(?:\s|$)", first)
+    return (match.group(1) if match else first).replace("`", "")
+
+
+def page(group: str, name: str, title: str, obj, body: list) -> dict:
+    description = summary(obj) or f"{title} in the {PACKAGE} Python package."
+    return {"path": f"{group}/{name.lower()}", "title": title, "description": description,
+            "body": "\n".join(body).rstrip()}
+
+
+def main(out_path: str, base: str) -> None:
     pkg = griffe.load(PACKAGE, resolve_aliases=True)
     names = list(pkg.exports or [])
     if not names:
@@ -221,39 +276,47 @@ def main(out_path: str) -> None:
     exported = set(names)
     objs = [target(pkg[name]) for name in names]
 
-    functions = [o for o in objs if o.is_function]
-    exceptions = [o for o in objs if o.is_class and is_exception(o, pkg)]
-    classes = [o for o in objs if o.is_class and o not in exceptions]
-    constants = [o for o in objs if o.is_attribute]
-    unknown = [o.name for o in objs if o not in functions + classes + exceptions + constants]
+    grouped = {
+        "functions": [o for o in objs if o.is_function],
+        "exceptions": [o for o in objs if o.is_class and is_exception(o, pkg)],
+        "constants": [o for o in objs if o.is_attribute],
+    }
+    grouped["classes"] = [o for o in objs if o.is_class and o not in grouped["exceptions"]]
+    placed = [o for group in grouped.values() for o in group]
+    unknown = [o.name for o in objs if o not in placed]
     if unknown:
         raise SystemExit(f"No rendering for: {unknown}")
+    links = Links(base, {o.name: group for group, members in grouped.items() for o in members})
+    titles = {o.name: f"{o.name}()" if group == "functions" else o.name
+              for group, members in grouped.items() for o in members}
 
-    out = []
+    pages = []
+    for f in grouped["functions"]:
+        pages.append(page("functions", f.name, titles[f.name], f,
+                          block("", signature(f, f.name), docstring(f)[0])))
+    for group in ("classes", "exceptions"):
+        for c in grouped[group]:
+            pages.append(page(group, c.name, titles[c.name], c, class_body(c, exported, links)))
+    for c in grouped["constants"]:
+        pages.append(page("constants", c.name, titles[c.name], c,
+                          block("", f"{c.name} = {c.value}", docstring(c)[0])))
+
+    # The overview: the package docstring, then every name by group, as the TypeScript module page has it.
+    overview = []
     if doc := docstring(pkg)[0]:
-        out += [doc, ""]
-
-    out += ["## Functions", ""]
-    for f in functions:
-        out += block(f"### {f.name}()", signature(f, f.name), docstring(f)[0])
-
-    out += ["## Classes", ""]
-    for c in classes:
-        out += render_class(c, exported)
-
-    out += ["## Constants", ""]
-    for c in constants:
-        out += block(f"### {c.name}", f"{c.name} = {c.value}", docstring(c)[0])
-
-    out += ["## Exceptions", ""]
-    for e in exceptions:
-        out += render_class(e, exported)
+        overview += [doc, ""]
+    for group, label in GROUPS.items():
+        overview += [f"## {label}", ""]
+        for o in sorted(grouped[group], key=lambda o: o.name.lower()):
+            text = mdx_text(summary(o))
+            overview.append(f"- [{titles[o.name]}]({links.url(o.name)})" + (f": {text}" if text else ""))
+        overview.append("")
 
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(out).rstrip() + "\n")
+        json.dump({"overview": "\n".join(overview).rstrip(), "pages": pages}, f, indent=1)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: pngt_reference.py <out.mdx>")
-    main(sys.argv[1])
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: pngt_reference.py <out.json> <base route>")
+    main(sys.argv[1], sys.argv[2].rstrip("/"))
