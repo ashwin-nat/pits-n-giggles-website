@@ -157,8 +157,17 @@ def is_exception(cls, pkg) -> bool:
     return False
 
 
+def shown_bases(cls, exported: set) -> list:
+    """The base classes a reader can see: all but the package's unexported ones (`Lap` is a
+    `LapMetadata`, which isn't public). Builtins, like `ValueError`, stay."""
+    def internal(base) -> bool:
+        path = getattr(base, "canonical_path", "") or ""
+        return path.startswith(f"{PACKAGE}.") and str(base) not in exported
+    return [str(b) for b in cls.bases if not internal(b)]
+
+
 def class_line(cls, exported: set) -> str:
-    bases = [str(b) for b in cls.bases if str(b) in exported or str(b) in ("Exception", "Enum")]
+    bases = shown_bases(cls, exported)
     return f"class {cls.name}({', '.join(bases)})" if bases else f"class {cls.name}"
 
 
@@ -231,9 +240,20 @@ def fields_table(cls, fields: list, attribute_docs: dict, links: Links) -> list:
     return out + [""]
 
 
-def class_body(cls, exported: set, links: Links) -> list:
+def name_list(names: list, links: Links) -> list:
+    """A Markdown list of names, each a link to its page if it has one."""
+    return [f"- [`{n}`]({links.url(n)})" if n in links.group_of else f"- `{n}`" for n in names] + [""]
+
+
+def class_body(cls, exported: set, links: Links, subclasses: list) -> list:
     doc, attribute_docs = docstring(cls)
     out = block("", class_line(cls, exported), doc)
+
+    # As TypeDoc's class pages have them.
+    if bases := shown_bases(cls, exported):
+        out += ["## Extends", ""] + name_list(bases, links)
+    if subclasses:
+        out += ["## Extended by", ""] + name_list(subclasses, links)
 
     members = [target(m) for name, m in cls.all_members.items() if not name.startswith("_")]
     fields = [m for m in members if m.is_attribute and "property" not in m.labels]
@@ -294,9 +314,13 @@ def main(out_path: str, base: str) -> None:
     for f in grouped["functions"]:
         pages.append(page("functions", f.name, titles[f.name], f,
                           block("", signature(f, f.name), docstring(f)[0])))
+    all_classes = grouped["classes"] + grouped["exceptions"]
+    subclasses = {c.name: sorted(s.name for s in all_classes if c.name in shown_bases(s, exported))
+                  for c in all_classes}
     for group in ("classes", "exceptions"):
         for c in grouped[group]:
-            pages.append(page(group, c.name, titles[c.name], c, class_body(c, exported, links)))
+            pages.append(page(group, c.name, titles[c.name], c,
+                              class_body(c, exported, links, subclasses[c.name])))
     for c in grouped["constants"]:
         pages.append(page("constants", c.name, titles[c.name], c,
                           block("", f"{c.name} = {c.value}", docstring(c)[0])))
