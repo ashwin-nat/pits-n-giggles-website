@@ -38,6 +38,8 @@ export default defineConfig({
           entryPoints: ['./typedoc/pngt.d.ts', './typedoc/pngt-node.d.ts'],
           tsconfig: './tsconfig.typedoc.json',
           typeDoc: {
+            // The overview's title, which TypeDoc otherwise takes from the site's package.json.
+            name: 'TypeScript reference',
             // Drops constructors and members inherited from Error (see typedoc/plugin.mjs).
             plugin: ['./typedoc/plugin.mjs'],
             // The overview page at reference/typescript/ itself, rather than at .../readme/.
