@@ -1,0 +1,212 @@
+---
+title: "Examples"
+description: "Short snippets for opening a .pngt file and getting at its data, in Python and TypeScript."
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import Code from '../../../../components/docs/Code.astro';
+import { js } from '../../../../data/pngt';
+
+export const noBuildPage = `<input type="file" accept=".pngt">
+<script type="module">
+  import { open } from "${js.cdn}";
+
+  const input = document.querySelector("input");
+  input.addEventListener("change", async () => {
+    const f = await open(input.files[0]);
+    console.log(f.session.track.name, f.session.session_type);
+  });
+</script>`;
+
+Short snippets for opening a file and getting at what's in it. After the first section, the TypeScript
+snippets start from `open(file)`, the way a browser opens a file; in Node, open it by path instead and
+the rest is the same.
+
+## Open a file
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    By path, as a `str` or a `Path`:
+
+    ```python
+    from pathlib import Path
+
+    import pngt
+
+    with pngt.open(Path("recordings") / "race.pngt") as f:
+        print(f.session.track.name)
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    <Tabs syncKey="runtime">
+      <TabItem label="Node">
+        By path, as a string or a `URL`, from `@pits_n_giggles/pngt/node`:
+
+        ```ts
+        import { open } from "@pits_n_giggles/pngt/node";
+
+        const f = await open("recordings/race.pngt");
+        console.log(f.session.track.name);
+        ```
+      </TabItem>
+      <TabItem label="Browser">
+        A file the user picks:
+
+        ```ts
+        import { open } from "@pits_n_giggles/pngt";
+
+        // The page has <input type="file" id="file">
+        const input = document.querySelector<HTMLInputElement>("#file")!;
+        input.addEventListener("change", async () => {
+          const f = await open(input.files![0]);
+          console.log(f.session.track.name);
+        });
+        ```
+
+        A file dropped on the page:
+
+        ```ts
+        document.addEventListener("dragover", (e) => e.preventDefault());
+        document.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          const f = await open(e.dataTransfer!.files[0]);
+          console.log(f.session.track.name);
+        });
+        ```
+
+        A file from a server, as an `ArrayBuffer`. `name` labels the file in error messages, as a
+        `File`'s own name does:
+
+        ```ts
+        const response = await fetch("/recordings/race.pngt");
+        const bytes = await response.arrayBuffer();
+        const f = await open(bytes, { name: "race.pngt" });
+        ```
+
+        A page with no build step can import the single-file build from a CDN:
+
+        <Code code={noBuildPage} lang="html" />
+      </TabItem>
+    </Tabs>
+  </TabItem>
+</Tabs>
+
+## See what's in it
+
+The session, the drivers, one driver's laps and the sensors:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    with pngt.open("race.pngt") as f:
+        print(f.session.track.name, f.session.session_type)
+
+        for driver in f.drivers:
+            print(driver.driver_index, driver.name, driver.team)
+        if f.drivers.player is not None:
+            print("Recorded by", f.drivers.player.name)
+
+        for lap in f.laps(5):
+            print(lap.lap_number, lap.lap_time_ms, lap.valid)
+
+        for key, sensor in f.sensors.items():
+            print(key, sensor.unit)
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open } from "@pits_n_giggles/pngt";
+
+    const f = await open(file);
+    console.log(f.session.track.name, f.session.session_type);
+
+    for (const driver of f.drivers) {
+      console.log(driver.driver_index, driver.name, driver.team);
+    }
+    if (f.drivers.player !== null) {
+      console.log("Recorded by", f.drivers.player.name);
+    }
+
+    for (const lap of f.laps(5)) {
+      console.log(lap.lap_number, lap.lap_time_ms, lap.valid);
+    }
+
+    for (const [key, sensor] of Object.entries(f.sensors)) {
+      console.log(key, sensor.unit);
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+`lap_time_ms` is `None` or `null` for a lap that wasn't finished, and `laps()` is empty for a driver
+whose telemetry is restricted. See [Concepts](/docs/pngt/concepts/) for what each field means.
+
+## Read one sensor of one lap
+
+Driver 5's throttle on lap 12, against the distance along the lap:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    with pngt.open("race.pngt") as f:
+        arrays = f.read_lap(5, 12, sensors=["throttle"])
+
+        distance = arrays[pngt.LAP_DISTANCE]    # metres
+        throttle = arrays.get("throttle")       # %, None if lap 12 lacks it
+        if throttle is not None:
+            for d, t in zip(distance, throttle):
+                print(f"{d:7.1f} m  {t:5.1f} %")
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open, LAP_DISTANCE } from "@pits_n_giggles/pngt";
+
+    const f = await open(file);
+    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
+
+    const distance = arrays[LAP_DISTANCE];  // metres
+    const throttle = arrays["throttle"];    // %, undefined if lap 12 lacks it
+    if (throttle !== undefined) {
+      distance.forEach((d, i) => {
+        console.log(`${d.toFixed(1)} m  ${throttle[i].toFixed(1)} %`);
+      });
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+A missing sample is NaN, and prints as `nan` or `NaN`. The unit is the sensor's own,
+`f.sensors["throttle"].unit`.
+
+## Read the session data
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    with pngt.open("race.pngt") as f:
+        data = f.session_data()     # a dict, or None if the file has none
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open } from "@pits_n_giggles/pngt";
+
+    const f = await open(file);
+    const data = await f.sessionData();      // an object, or null if none
+    const text = await f.sessionDataText();  // the JSON text, or null
+    ```
+
+    `sessionData()` parses the JSON with `JSON.parse`, which rounds integers above 2^53. If you need
+    those exact, take the text from `sessionDataText()` and parse it with a parser that keeps them.
+  </TabItem>
+</Tabs>
+
+The session data is the app's own summary of the session, handed over as stored. Its contents are yours
+to check.

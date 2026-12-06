@@ -26,8 +26,12 @@ pnpm-debug.log*
 # temp python scripts
 *.pyc
 *.py
+# ...but not the docs:sync helper
+!scripts/pngt_reference.py
 __pycache__/
 
 # poetry configs
 *.toml
 *.lock
+# Generated at build by starlight-typedoc
+src/content/docs/docs/pngt/reference/typescript/

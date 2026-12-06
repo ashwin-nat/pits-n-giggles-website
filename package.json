@@ -10,11 +10,14 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "docs:sync": "node scripts/pngt-docs-sync.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.1.6",
     "@astrojs/sitemap": "^3.7.7",
+    "@astrojs/starlight": "~0.43.2",
+    "@astrojs/starlight-tailwind": "^5.0.0",
     "@fontsource/montserrat": "^5.0.16",
     "@fontsource/source-sans-pro": "^5.0.8",
     "@tailwindcss/vite": "^4.3.5",
@@ -24,12 +27,26 @@
     "dayjs": "^1.11.10",
     "fuse.js": "^7.3.0",
     "marked": "^15.0.11",
-    "octokit": "^3.1.2",
     "sharp": "^0.35.4",
-    "swiper": "^11.0.5",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@tailwindcss/typography": "^0.5.20"
+    "@pits_n_giggles/pngt": "0.1.1",
+    "@tailwindcss/typography": "^0.5.20",
+    "starlight-typedoc": "~0.23.3",
+    "typedoc": "~0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typescript": "~5.9"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
+    },
+    "typedoc": {
+      "minimatch": "^11.0.8"
+    }
+  },
+  "allowScripts": {
+    "@vercel/speed-insights": false
   }
 }

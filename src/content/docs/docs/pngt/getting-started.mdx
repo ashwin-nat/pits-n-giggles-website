@@ -1,0 +1,212 @@
+---
+title: "Getting started"
+description: "Install pngt, open a .pngt file, look around it and read a lap."
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+This page goes through the libraries' README example a step at a time: open a file, see what's in it,
+and read one lap. The two languages differ only in naming, `read_lap()` in Python and `readLap()` in
+TypeScript, and in TypeScript `open()`, `readLap()` and the session data reads return promises.
+
+## Install
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```sh
+    pip install pngt
+    ```
+
+    Needs Python 3.10 or later and numpy 1.24 or later.
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```sh
+    npm install @pits_n_giggles/pngt
+    ```
+
+    Runs in Node 20.19 or later and in any modern browser.
+  </TabItem>
+</Tabs>
+
+## Open a file
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    with pngt.open("race.pngt") as f:
+        print(f.version)    # the file's format version, 1 or 2
+    ```
+
+    `pngt.open()` takes a path, as a `str` or a `Path`. Use the file as a context manager, as here, or
+    call `f.close()` when you're done with it.
+  </TabItem>
+  <TabItem label="TypeScript">
+    <Tabs syncKey="runtime">
+      <TabItem label="Node">
+        ```ts
+        import { open } from "@pits_n_giggles/pngt/node";
+
+        const f = await open("race.pngt");
+        console.log(f.version);  // the file's format version, 1 or 2
+        ```
+
+        `open()` from `@pits_n_giggles/pngt/node` takes a path, as a string or a `URL`. The rest of
+        the package is the same from either import.
+      </TabItem>
+      <TabItem label="Browser">
+        ```ts
+        import { open } from "@pits_n_giggles/pngt";
+
+        // The page has <input type="file" id="file">
+        const input = document.querySelector<HTMLInputElement>("#file")!;
+        input.addEventListener("change", async () => {
+          const f = await open(input.files![0]);
+          console.log(f.version);  // the file's format version, 1 or 2
+        });
+        ```
+
+        `open()` from `@pits_n_giggles/pngt` takes the file itself: a `File` or other `Blob`, an
+        `ArrayBuffer` or a `Uint8Array`. [Examples](/docs/pngt/examples/#open-a-file) has other ways
+        to get one.
+      </TabItem>
+    </Tabs>
+
+    The whole file is read into memory, so there's nothing to close.
+  </TabItem>
+</Tabs>
+
+Opening reads the file's header and metadata and checks them, so a file that isn't a `.pngt`, or is
+damaged, fails here with an [error](/docs/pngt/concepts/#errors) that says why. The lap telemetry is
+read later, one lap at a time.
+
+The snippets below carry on from an open file `f`.
+
+## Look around
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    print(f.session.track.name, f.session.session_type)
+
+    for driver in f.drivers:
+        print(driver.driver_index, driver.name, driver.team)
+    print(f.drivers.player)     # who recorded the file, or None
+
+    for key, sensor in f.sensors.items():
+        print(key, sensor.label, sensor.unit)
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    console.log(f.session.track.name, f.session.session_type);
+
+    for (const driver of f.drivers) {
+      console.log(driver.driver_index, driver.name, driver.team);
+    }
+    console.log(f.drivers.player);  // who recorded the file, or null
+
+    for (const [key, sensor] of Object.entries(f.sensors)) {
+      console.log(key, sensor.label, sensor.unit);
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+`f.session` is the session as a whole: the track, the session type as the game names it (`"Race"`,
+`"Short Qualifying"`, ...), the game, and when the file was written.
+
+`f.drivers` is every driver in the session, in the file's order. Each has a `driver_index`, the game's
+number for the car, which is how the rest of the API names a driver. A driver whose telemetry the game
+restricts is listed too, but has no laps.
+
+`f.sensors` is the sensors the file recorded, by key: `throttle`, `speed`, `tyre_wear.fl` and so on.
+Which ones a file holds depends on the recording settings, so look here before reading one. Each has a
+label and a unit for display, and a type, `continuous` or `discrete`. The [sensor
+catalogue](/docs/pngt/sensors/) lists every sensor Pits n' Giggles can record.
+
+## Read a lap
+
+First, a driver's laps:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    for lap in f.laps(5):
+        print(lap.lap_number, lap.lap_time_ms, lap.valid)
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    for (const lap of f.laps(5)) {
+      console.log(lap.lap_number, lap.lap_time_ms, lap.valid);
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+`f.laps(5)` is driver 5's laps: the lap number, the lap time in milliseconds (none for a lap that wasn't
+finished), whether it was valid, the tyres and more. It comes from the file's metadata, so it costs
+nothing. An empty list means the driver has no telemetry.
+
+Then the telemetry of one of them:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    arrays = f.read_lap(5, 12, sensors=["throttle"])
+
+    arrays[pngt.LAP_DISTANCE]   # metres from the start line, float32
+    arrays[pngt.LAP_TIME_MS]    # milliseconds into the lap, float32
+    arrays["throttle"]          # in f.sensors["throttle"].unit, float32
+    ```
+
+    The arrays are numpy arrays.
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { LAP_DISTANCE, LAP_TIME_MS } from "@pits_n_giggles/pngt";
+
+    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
+
+    arrays[LAP_DISTANCE];       // metres from the start line, Float32Array
+    arrays[LAP_TIME_MS];        // milliseconds into the lap, Float32Array
+    arrays["throttle"];         // in f.sensors["throttle"].unit, or undefined
+    ```
+  </TabItem>
+</Tabs>
+
+This decodes lap 12 of driver 5. The arrays all have the same length, one value per sample along the
+lap. `lap_distance` and `lap_time_ms` always come back; `sensors` names the sensors to decode, and
+leaving it out decodes every sensor the lap holds. A lap holds only the sensors recorded during it, so
+a sensor can be missing from a lap even though `f.sensors` lists it.
+
+Missing samples are NaN. The libraries stop there: matching samples between laps,
+interpolating and deciding whether a lap is complete enough are up to you. [Concepts](/docs/pngt/concepts/)
+has the details that help.
+
+## Session data
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    data = f.session_data()     # a dict, or None
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    const data = await f.sessionData();     // an object, or null
+    ```
+  </TabItem>
+</Tabs>
+
+A file can also hold the app's own summary of the session, as JSON. The libraries hand it over as
+stored, without checking what's inside.
+
+## Next
+
+- [Concepts](/docs/pngt/concepts/): what each part of a file means.
+- [Examples](/docs/pngt/examples/): other ways to open a file, and more of reading one.
+- The reference for [Python](/docs/pngt/reference/python/) and
+  [TypeScript](/docs/pngt/reference/typescript/).

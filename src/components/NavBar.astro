@@ -1,19 +1,23 @@
 ---
 import { Image } from 'astro:assets';
+import { navLinks, downloadHref } from '../data/site-nav';
 
-const navLinks = [
-  { text: 'Home', href: '/' },
-  { text: 'About', href: '/about' },
-  { text: 'Features', href: '/features' },
-  { text: 'Screenshots', href: '/screenshots' },
-  { text: 'Blog', href: '/blog' },
-  { text: 'FAQ', href: '/faq' },
-];
+interface Props {
+  /**
+   * Inside the docs' Starlight header, which is already a fixed bar: not fixed, no border, full width,
+   * a slot for Starlight's search, links from xl (there is less room beside the search), and no mobile
+   * menu (the docs sidebar carries the site links below xl).
+   */
+  embedded?: boolean;
+}
+
+const { embedded = false } = Astro.props;
+const Root = embedded ? 'div' : 'header';
 ---
 
-<header class="fixed w-full top-0 z-50 transition-all duration-300 bg-secondary-950/95 backdrop-blur-xs border-b border-secondary-800 py-1" id="navbar">
-  <div class="container mx-auto px-4">
-    <div class="flex items-center justify-between">
+<Root class={embedded ? 'h-full' : 'fixed w-full top-0 z-50 transition-all duration-300 bg-secondary-950/95 backdrop-blur-xs border-b border-secondary-800 py-1'} id="navbar">
+  <div class={embedded ? 'h-full' : 'container mx-auto px-4'}>
+    <div class={embedded ? 'flex h-full items-center justify-between gap-6' : 'flex items-center justify-between'}>
       <a href="/" class="flex items-center gap-2">
         <div class="relative w-10 h-10 flex items-center justify-center overflow-hidden">
           <Image
@@ -28,15 +32,21 @@ const navLinks = [
         <span class="font-extrabold text-white text-xl">Pits n' Giggles</span>
       </a>
 
+      {embedded && (
+        <div class="flex min-w-0 flex-1 justify-center">
+          <slot name="search" />
+        </div>
+      )}
+
       <!-- Mobile menu button -->
-      <button id="mobile-menu-button" class="lg:hidden flex items-center" aria-label="Toggle menu">
+      {!embedded && <button id="mobile-menu-button" class="lg:hidden flex items-center" aria-label="Toggle menu">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="w-6 h-6">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
         </svg>
-      </button>
+      </button>}
 
       <!-- Desktop Navigation -->
-      <nav class="hidden lg:flex items-center gap-8">
+      <nav class={embedded ? 'hidden xl:flex items-center gap-8' : 'hidden lg:flex items-center gap-8'}>
         {navLinks.map(link => (
           <a
             href={link.href}
@@ -46,7 +56,7 @@ const navLinks = [
           </a>
         ))}
         <a
-          href="/releases"
+          href={downloadHref}
           class="bg-primary-500 hover:bg-primary-600 text-white px-6 py-2 rounded-md transition-colors duration-200 font-semibold flex items-center gap-2"
         >
           Download
@@ -59,7 +69,7 @@ const navLinks = [
       </nav>
 
       <!-- Mobile Navigation -->
-      <nav id="mobile-menu" class="fixed left-0 right-0 top-[57px] hidden lg:hidden">
+      {!embedded && <nav id="mobile-menu" class="fixed left-0 right-0 top-[57px] hidden lg:hidden">
         <div class="bg-secondary-950 shadow-lg border border-secondary-800 rounded-b-lg mx-4 transform origin-top transition-all duration-200 opacity-0 scale-95">
           <div class="p-4 flex flex-col gap-4">
             {navLinks.map(link => (
@@ -71,7 +81,7 @@ const navLinks = [
               </a>
             ))}
             <a
-              href="/releases"
+              href={downloadHref}
               class="bg-primary-500 hover:bg-primary-600 text-white px-6 py-2 rounded-md transition-colors duration-200 font-semibold flex items-center justify-center gap-2 mt-2"
             >
               Download
@@ -83,10 +93,10 @@ const navLinks = [
             </a>
           </div>
         </div>
-      </nav>
+      </nav>}
     </div>
   </div>
-</header>
+</Root>
 
 <script>
   const mobileMenuBtn = document.getElementById('mobile-menu-button');
