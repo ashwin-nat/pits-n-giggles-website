@@ -129,4 +129,15 @@
   .sl-markdown-content a code:not(:where(.not-content *)) {
     color: inherit;
   }
+
+  /* A link that is only code, such as a type name in the reference's tables: the box and its blue text
+     mark it as a link, so no border under the box. Underlined text on hover instead. */
+  .sl-markdown-content a:has(> code:only-child):not(:where(.not-content *)) {
+    border-bottom: none;
+
+    &:hover code {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
 }
