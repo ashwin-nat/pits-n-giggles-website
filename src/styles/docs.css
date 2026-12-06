@@ -1,0 +1,143 @@
+/* The docs' styles (Starlight customCss): Tailwind without its preflight, and the site's palette. */
+
+@layer base, starlight, theme, components, utilities;
+
+@import '@astrojs/starlight-tailwind';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './theme.css';
+
+/* Starlight's grey scale comes from Tailwind's gray: make it the site's greys. */
+@theme {
+  --color-gray-50: var(--color-secondary-50);
+  --color-gray-100: var(--color-secondary-100);
+  --color-gray-200: var(--color-secondary-200);
+  --color-gray-300: var(--color-secondary-300);
+  --color-gray-400: var(--color-secondary-400);
+  --color-gray-500: var(--color-secondary-500);
+  --color-gray-600: var(--color-secondary-600);
+  --color-gray-700: var(--color-secondary-700);
+  --color-gray-800: var(--color-secondary-800);
+  --color-gray-900: var(--color-secondary-900);
+  --color-gray-950: var(--color-secondary-950);
+}
+
+/* After @astrojs/starlight-tailwind's own mapping, in the same layer, so these win. */
+@layer utilities {
+  :root {
+    /* Starlight's accent is the site's red. Tailwind's `accent` stays the site's blue. */
+    --sl-color-accent-low: var(--color-primary-950);
+    --sl-color-accent: var(--color-primary-500);
+    --sl-color-accent-high: var(--color-primary-300);
+
+    /* The site's background and NavBar. */
+    --sl-color-black: var(--color-secondary-950);
+    --sl-color-bg-nav: rgb(18 18 18 / 0.95);
+    --sl-color-hairline-shade: var(--color-secondary-800);
+    --sl-color-bg-sidebar: var(--color-secondary-950);
+
+    /* The current sidebar page, active tab and TOC entry: the site's red, with white text. */
+    --sl-color-text-accent: var(--color-primary-500);
+    --sl-color-text-invert: var(--color-white);
+
+    /* The site's body font for running text; headings and UI stay Montserrat. */
+    --sl-font: var(--font-sans);
+  }
+
+  .sl-markdown-content :is(p, li, td, th, blockquote) {
+    font-family: var(--font-body);
+  }
+}
+
+/* Links in the docs' content look like the blog's: the site's blue, underlined by a border. */
+@layer components {
+  .sl-markdown-content a:not(:where(.not-content *)) {
+    color: var(--color-accent-500);
+    text-decoration: none;
+    border-bottom: 1px solid var(--color-accent-500);
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .sl-markdown-content a:not(:where(.not-content *)):hover {
+    color: var(--color-accent-400);
+    border-bottom-color: var(--color-accent-400);
+  }
+}
+
+/*
+  The site's NavBar, footer and sidebar links are written against Tailwind's preflight and the site
+  Layout's base styles, which the docs don't load. These are the parts of both they rely on.
+*/
+@layer components {
+  :where(#navbar, .site-footer-frame, .site-links) {
+    line-height: 1.5;
+
+    & a {
+      color: inherit;
+      text-decoration: inherit;
+    }
+
+    & :is(ul, ol) {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    & :is(h1, h2, h3, h4, h5, h6) {
+      margin: 0;
+      font-size: inherit;
+      line-height: 1.2;
+      font-weight: 700;
+    }
+
+    & p {
+      margin: 0;
+      font-family: var(--font-body);
+    }
+
+    & :is(img, svg) {
+      display: block;
+      vertical-align: middle;
+    }
+  }
+
+  /* Beside the fixed sidebar, as the content is. */
+  .site-footer-frame {
+    padding-inline-start: var(--sl-content-inline-start, 0);
+  }
+}
+
+/* Starlight's mobile menu button, as the site's: a plain icon rather than a white disc. */
+@layer components {
+  .sl-menu-button,
+  .sl-menu-button:has(~ :popover-open) {
+    background-color: transparent;
+    color: var(--sl-color-white);
+    box-shadow: none;
+  }
+}
+
+/* Inline code as the blog has it: white on the site's dark grey. Starlight's default, the text's grey on
+   a lighter grey, is hard to read. Code blocks keep their own colours, and code in a link its colour. */
+@layer components {
+  .sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+    background-color: var(--color-secondary-800);
+    color: var(--color-white);
+    border-radius: 0.25rem;
+  }
+
+  .sl-markdown-content a code:not(:where(.not-content *)) {
+    color: inherit;
+  }
+
+  /* A link that is only code, such as a type name in the reference's tables: the box and its blue text
+     mark it as a link, so no border under the box. Underlined text on hover instead. */
+  .sl-markdown-content a:has(> code:only-child):not(:where(.not-content *)) {
+    border-bottom: none;
+
+    &:hover code {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+}

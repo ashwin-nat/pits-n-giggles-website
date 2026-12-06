@@ -2,60 +2,7 @@
 
 @plugin '@tailwindcss/typography';
 
-/* Tailwind 3's hover: applied on touch devices too; Tailwind 4 limits it to devices that can hover. */
-@custom-variant hover (&:hover);
-
-@theme {
-  --color-primary-50: #ffeeee;
-  --color-primary-100: #ffcccc;
-  --color-primary-200: #ff9999;
-  --color-primary-300: #ff6666;
-  --color-primary-400: #ff3333;
-  --color-primary-500: #e10600;
-  --color-primary-600: #cc0000;
-  --color-primary-700: #990000;
-  --color-primary-800: #660000;
-  --color-primary-900: #330000;
-  --color-primary-950: #1a0000;
-
-  --color-secondary-50: #f2f2f2;
-  --color-secondary-100: #e6e6e6;
-  --color-secondary-200: #cccccc;
-  --color-secondary-300: #b3b3b3;
-  --color-secondary-400: #999999;
-  --color-secondary-500: #808080;
-  --color-secondary-600: #666666;
-  --color-secondary-700: #4d4d4d;
-  --color-secondary-800: #333333;
-  --color-secondary-900: #1a1a1a;
-  --color-secondary-950: #121212;
-
-  --color-accent-50: #e6f5ff;
-  --color-accent-100: #cceaff;
-  --color-accent-200: #99d5ff;
-  --color-accent-300: #66c0ff;
-  --color-accent-400: #33abff;
-  --color-accent-500: #0090ff;
-  --color-accent-600: #0077cc;
-  --color-accent-700: #005999;
-  --color-accent-800: #003c66;
-  --color-accent-900: #001e33;
-  --color-accent-950: #000f19;
-
-  --color-success-500: #00cc66;
-
-  --color-warning-500: #ff9900;
-
-  --color-error-500: #ff3333;
-
-  --font-sans: Montserrat, ui-sans-serif, system-ui;
-  --font-body: 'Source Sans Pro', ui-sans-serif, system-ui;
-
-  --animate-spin-slow: spin 3s linear infinite;
-  --animate-pulse-gentle: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-
-  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
+@import './theme.css';
 
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,

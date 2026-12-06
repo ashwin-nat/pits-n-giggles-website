@@ -1,0 +1,9 @@
+---
+// The site's NavBar, with Starlight's search in it.
+import Search from '@astrojs/starlight/components/Search.astro';
+import NavBar from '../NavBar.astro';
+---
+
+<NavBar embedded>
+  <Search slot="search" />
+</NavBar>

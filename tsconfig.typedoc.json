@@ -1,0 +1,14 @@
+{
+  "//": "For TypeDoc only (starlight-typedoc in astro.config.mjs): the published @pits_n_giggles/pngt types, not the site. strict, or TypeScript drops `| null` from every type the reference shows.",
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "files": ["typedoc/pngt.d.ts", "typedoc/pngt-node.d.ts"]
+}
