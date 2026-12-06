@@ -1,6 +1,305 @@
 ---
 title: "Concepts"
-description: "What a .pngt file holds: session, drivers, laps and sensors."
+description: "What a .pngt file holds, and how the pngt libraries present it."
 ---
 
-Coming soon.
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+What a `.pngt` file holds, and how the libraries hand it to you. Names are the same in both languages
+and are the ones the file stores, so a field is `lap_number` or `should_display` in TypeScript too. The
+[spec](/docs/pngt/spec/) has the format itself.
+
+## The file and its sections
+
+A file holds a session from one player's point of view, in up to two sections:
+
+- **Lap telemetry**: the session, its drivers, their laps, the sensors recorded, and every lap's
+  telemetry. Most of these docs are about this section.
+- **Session data**: the app's own summary of the session, as JSON.
+
+A file holds either or both. `f.contents` says which:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    f.contents.has_lap_telemetry     # bool
+    f.contents.session_data_entry    # its entry name, or None
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    f.contents.lap_telemetry;        // boolean
+    f.contents.session_data;         // its entry name, or null
+    ```
+  </TabItem>
+</Tabs>
+
+A file without lap telemetry still opens. Reading `session`, `drivers` or `sensors`, or calling
+`laps()` or the lap read, then raises `SectionNotPresentError`.
+
+`f.version` is the file's format version, 1 or 2. The libraries read both the same way; the difference
+is in [precision](#precision-version-1-and-2).
+
+The file's name means nothing to the format: renaming a file changes nothing a reader sees.
+
+## Session
+
+`f.session` holds what's true of the whole session: the track (`track.name`, and the game's
+`track.id`), `session_type` as the game names it (`"Race"`, `"Short Qualifying"`, ...), the game
+(`formula`, `game_year`, `game_version`), and `timestamp`, when the file was written. The
+[spec](/docs/pngt/spec/#sessionjson) lists every field.
+
+Two fields need care:
+
+- `session_uid` is the game's identifier for the session, a 64-bit number. It's an `int` in Python and
+  a string in TypeScript, where a number would round it. It isn't unique: two players who record the
+  same session get the same value.
+- Fields added to the format later (`track_length_m`, `player_index`, `sector_starts_m`,
+  `ers_max_capacity_j`) are `None` in Python, `null` in TypeScript, in files written before them.
+
+The lap count and the session's best lap are where the two languages differ:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    f.session.laps_count        # laps recorded, across all drivers
+    f.session.session_best      # the fastest valid lap, or None
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    f.session.laps.count;       // laps recorded, across all drivers
+    f.session.laps.session_best;  // the fastest valid lap, or null
+    ```
+  </TabItem>
+</Tabs>
+
+## Drivers
+
+`f.drivers` is every driver in the session, in the file's order. A driver's `driver_index`, from 0 to
+99, is the game's number for the car and the driver's identifier in the file: the API names drivers by
+it.
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    for driver in f.drivers: ...    # each driver, in file order
+    f.drivers[5]                    # the driver with driver_index 5
+    5 in f.drivers                  # whether the file lists one
+    len(f.drivers)
+    f.drivers.player                # who recorded the file, or None
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    for (const driver of f.drivers) {}  // each driver, in file order
+    f.drivers.get(5);                   // the driver with driver_index 5
+    f.drivers.has(5);                   // whether the file lists one
+    f.drivers.size;
+    f.drivers.player;                   // who recorded the file, or null
+    ```
+  </TabItem>
+</Tabs>
+
+Looking up a driver the file doesn't list raises `DriverNotFoundError`. `player` is `None` or `null`
+when the file doesn't say who recorded it, as older files don't.
+
+A driver also has a `name`, `team` and `car_number` as the game gives them, and `nationality` and
+`platform`, which can be `None` or `null`.
+
+**Restricted drivers.** The game lets players keep their telemetry private. Those drivers are listed,
+with `is_telemetry_public` false, but have no laps: `laps()` returns an empty list for them. That's not
+an error.
+
+`laps()` and the lap read take a driver either by `driver_index` or as a driver object.
+
+## Laps
+
+`f.laps(driver)` is a driver's laps, from the file's metadata: no telemetry is decoded. Every lap the
+driver finished or was on when the file was written is there, invalid ones included.
+
+| Field | Meaning |
+|---|---|
+| `lap_number` | From 1 |
+| `lap_time_ms` | Lap time in milliseconds. None or null for a lap that wasn't finished, such as the one in progress when the file was written |
+| `valid` | False when the game invalidated the lap, e.g. for track limits |
+| `is_good` | Marked good: by default the driver's fastest valid lap, or one the user marked |
+| `num_points` | Samples in each of the lap's arrays |
+| `tyre_compound`, `tyre_laps` | The tyres as the game names them, and their age at the start of the lap |
+| `pit_in_lap`, `pit_out_lap` | The lap ended or started in the pit lane. None or null in version 1 files, which didn't record them reliably |
+| `sector_ends_ms` | Time into the lap at the end of sectors 1 and 2, when the lap has reliable splits |
+| `ers_harvest_limit_j` | The lap's ERS harvest limit, in joules |
+| `start_distance_m`, `end_distance_m`, `max_gap_m` | Coverage, below |
+
+The [spec](/docs/pngt/spec/#driversnnlapsjson) has every field and its edge cases, and the fields that
+[need care in version 1 files](/docs/pngt/spec/#version-1-fields-to-treat-with-care).
+
+### Is a lap complete?
+
+`is_good` doesn't mean the lap's trace is complete, and neither does `valid`. The coverage fields say
+how much of the track a lap's samples cover:
+
+- `start_distance_m`: the first sample at or past the start line, in metres.
+- `end_distance_m`: the furthest sample.
+- `max_gap_m`: the largest jump forward between samples, past the furthest point reached so far.
+
+A lap that starts near 0, ends near the track length (`f.session.track_length_m`) and has no large gap
+covers the lap. What counts as near, or large, is yours to decide. The coverage fields are `None` or
+`null` in files written before the app stored them; measure `lap_distance` for those.
+
+## Sensors
+
+`f.sensors` is the sensors the file recorded, by key, in the file's order. Keys are plain strings,
+dotted to group related sensors: `throttle`, `speed`, `tyre_wear.fl`, `tyre_temp.surface.fl`. The
+libraries have no constants for them; the [sensor catalogue](/docs/pngt/sensors/) lists every key Pits
+n' Giggles records.
+
+Which sensors a file holds depends on the settings it was recorded with, so check `f.sensors` rather
+than assume one is there. A newer app may record sensors this list doesn't have yet: skip keys you don't
+know rather than fail on them.
+
+Each sensor has:
+
+| Field | Meaning |
+|---|---|
+| `key` | The key, as above |
+| `label` | A display name, e.g. `"Tyre Wear FL"` |
+| `unit` | The unit its values are in, e.g. `"%"`, `"kmph"`, `"°C"`. An empty string when unitless |
+| `type` | `continuous` or `discrete`, below |
+| `range` | The sensor's fixed minimum and maximum, if it has them, e.g. 0 to 100 for throttle. A hint for an axis: values aren't clamped to it |
+| `should_display` | False asks a viewer to leave the sensor out of its sensor list by default. The data is still there |
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    `type` is a `pngt.SensorType`: `SensorType.CONTINUOUS` or `SensorType.DISCRETE`, whose values
+    are `"continuous"` and `"discrete"`.
+  </TabItem>
+  <TabItem label="TypeScript">
+    `type` is the string `"continuous"` or `"discrete"`.
+  </TabItem>
+</Tabs>
+
+**Continuous and discrete.** A `continuous` sensor's quantity varies between samples: speed, throttle,
+a tyre's temperature. A `discrete` sensor's value holds from one sample until the next: the gear, the
+surface under a tyre, the ERS deploy mode. That matters if you resample a lap: interpolate continuous
+sensors, carry discrete ones forward.
+
+Discrete sensors are numbers, `-1` for reverse gear say, not names. The catalogue
+[names their values](/docs/pngt/sensors/#values-of-discrete-sensors).
+
+## Lap arrays
+
+The lap read returns a lap as a plain map from key to a float32 array: a `dict` of numpy arrays in
+Python, a `Record` of `Float32Array`s in TypeScript. It holds:
+
+- `lap_distance` (`LAP_DISTANCE`): metres from the start line. It increases through the lap, and can
+  be negative before the line, at the start of a race.
+- `lap_time_ms` (`LAP_TIME_MS`): milliseconds into the lap.
+- each sensor the lap holds, in the sensor's unit.
+
+These two are always there; they aren't sensors, and aren't in `f.sensors`. Every array has the lap's
+`num_points` values, one per sample, and the samples are where the car was on track, not at fixed times.
+
+Passing `sensors` decodes only those sensors; leaving it out decodes all of them. A
+lap holds only the sensors recorded during it, so a sensor `f.sensors` lists can be missing from a lap.
+Its key is then absent from the result, not an array of NaN:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    arrays = f.read_lap(5, 12, sensors=["throttle"])
+    throttle = arrays.get("throttle")   # None if lap 12 lacks it
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
+    const throttle = arrays["throttle"];  // undefined if lap 12 lacks it
+    ```
+  </TabItem>
+</Tabs>
+
+**Missing samples are NaN**, the only missing value. Any other number is a real reading, `-1` included.
+
+## Precision: version 1 and 2
+
+Version 1 files store every value as float32, as recorded. Version 2 files store them as integers, at a
+scale chosen per sensor. A version 2 value reads back within half that scale of what was recorded: ±0.05 for throttle in %, ±0.005 m for `lap_distance`. The
+catalogue's Precision column gives it for every sensor. Both versions read back as float32.
+
+## Errors
+
+Every error the libraries raise for a file that breaks the format derives from `PngtError`, and the
+names are the same in both languages:
+
+| Error | When |
+|---|---|
+| `NotAZipFileError` | The file isn't a ZIP archive, so isn't a `.pngt` |
+| `InvalidHeaderError` | The file's header is missing or broken |
+| `UnsupportedFormatError` | The file is a ZIP, but not a `.pngt` |
+| `UnsupportedVersionError` | The file's format version is one this release can't read |
+| `InvalidManifestError` | The list of sensors is missing or broken |
+| `MalformedSessionError` | The session, the drivers, a driver's laps or the session data are missing or broken |
+| `EntryTooLargeError` | A part of the file claims to be over 256 MiB unpacked, which no real file is |
+| `SectionNotPresentError` | A read needs a [section](#the-file-and-its-sections) the file doesn't hold. Its `section` says which |
+| `DriverNotFoundError` | The file doesn't list the driver, or holds no telemetry for the lap asked for |
+| `CorruptedTelemetryError` | A lap's telemetry is there but won't decode |
+
+Opening raises the first seven. Reads raise the last three, `EntryTooLargeError`, and for the session
+data, `MalformedSessionError`. Opening by path can also raise the usual file errors, such as a missing file: `OSError` in Python, Node's errors in TypeScript.
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    try:
+        with pngt.open(path) as f:
+            ...
+    except pngt.PngtError as e:
+        print(f"{path} isn't a readable .pngt file: {e}")
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open, PngtError } from "@pits_n_giggles/pngt";
+
+    try {
+      const f = await open(file);
+    } catch (e) {
+      if (!(e instanceof PngtError)) throw e;
+      console.log(`${file.name} isn't a readable .pngt file: ${e.message}`);
+    }
+    ```
+
+    In TypeScript the async calls, `open()`, `readLap()` and the session data reads, reject rather
+    than throw.
+  </TabItem>
+</Tabs>
+
+## Lap bytes away from their file
+
+A lap's telemetry doesn't say how it's encoded: the file's manifest does. If you serve laps one at a
+time, say from a web API, send the manifest too, and decode with the low-level pair:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    manifest = pngt.parse_manifest(manifest_json, version)
+    arrays = pngt.decode_lap(lap_bytes, manifest, sensors=["throttle"])
+    ```
+
+    `decode_lap()` raises `ValueError` for bytes that aren't a lap.
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { parseManifest, decodeLap } from "@pits_n_giggles/pngt";
+
+    const manifest = parseManifest(manifestJson, version);
+    const arrays = decodeLap(lapBytes, manifest, { sensors: ["throttle"] });
+    ```
+
+    Both are synchronous. `decodeLap()` throws `CorruptedTelemetryError` for bytes that aren't a lap.
+  </TabItem>
+</Tabs>
+
+`version` is the file's format version, and a file's own manifest is `f.manifest`. See the spec for
+[how laps are stored](/docs/pngt/spec/#lap-telemetry-driversnnlap_nnnnpz).

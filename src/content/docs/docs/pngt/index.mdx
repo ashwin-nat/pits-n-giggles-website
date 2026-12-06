@@ -1,10 +1,91 @@
 ---
-title: pngt
-description: Read Pits n' Giggles telemetry recordings from Python and TypeScript.
+title: "pngt"
+description: "Read Pits n' Giggles lap telemetry recordings, .pngt files, from Python and TypeScript."
 ---
 
-Coming soon.
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import { py, js, issues } from '../../../../data/pngt';
 
-```python
-import pngt
-```
+A `.pngt` file is a lap telemetry recording from [Pits n' Giggles](/): one session, its drivers, the
+laps they drove and, for every lap, what the car's sensors read along the way. The `pngt` libraries read
+these files, format versions 1 and 2, from Python and from TypeScript, with the same API in both.
+
+They only read. Interpolating, resampling, comparing laps and deciding whether a lap is complete enough
+are left to you.
+
+These pages describe `pngt` {py.version} for Python, on <a href={py.pypi}>PyPI</a>, and
+`@pits_n_giggles/pngt` {js.version} for TypeScript, on <a href={js.npm}>npm</a>.
+
+## Install
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```sh
+    pip install pngt
+    ```
+
+    Needs Python 3.10 or later and numpy 1.24 or later.
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```sh
+    npm install @pits_n_giggles/pngt
+    ```
+
+    Runs in Node 20.19 or later and in any modern browser. The package is ESM; in Node, `require()`
+    loads it too, through Node's support for requiring ES modules.
+  </TabItem>
+</Tabs>
+
+## A first look
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    with pngt.open("race.pngt") as f:
+        print(f.session.track.name, f.session.session_type)
+        for driver in f.drivers:
+            print(driver.driver_index, driver.name, len(f.laps(driver)))
+
+        arrays = f.read_lap(5, 12, sensors=["throttle"])
+        print(arrays[pngt.LAP_DISTANCE])    # metres from the start line
+        print(arrays["throttle"])           # throttle at each sample, in %
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open, LAP_DISTANCE } from "@pits_n_giggles/pngt/node";
+
+    const f = await open("race.pngt");
+    console.log(f.session.track.name, f.session.session_type);
+    for (const driver of f.drivers) {
+      console.log(driver.driver_index, driver.name, f.laps(driver).length);
+    }
+
+    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
+    console.log(arrays[LAP_DISTANCE]);  // metres from the start line
+    console.log(arrays["throttle"]);    // throttle at each sample, in %
+    ```
+
+    This opens a file by path, in Node. In a browser, import from `@pits_n_giggles/pngt` and give
+    `open()` a `File`: see [Getting started](/docs/pngt/getting-started/#open-a-file).
+  </TabItem>
+</Tabs>
+
+`5` is the driver's index, the game's number for the car, and `12` the lap number. A lap comes back as
+a map of float32 arrays of the same length, one value per sample: where the car was on the lap, the time
+into the lap, and each sensor asked for.
+
+## In these docs
+
+- [Getting started](/docs/pngt/getting-started/): open a file, look around it, read a lap.
+- [Concepts](/docs/pngt/concepts/): what a file holds, and how the libraries present it.
+- [Examples](/docs/pngt/examples/): short snippets for opening files and getting at their data.
+- Reference: every public name, in [Python](/docs/pngt/reference/python/) and
+  [TypeScript](/docs/pngt/reference/typescript/).
+- Format: the [sensors](/docs/pngt/sensors/) a file can hold, the file format's
+  [spec](/docs/pngt/spec/), and its [changelog](/docs/pngt/format-changelog/).
+
+The source is on GitHub, for <a href={py.source}>Python</a> and <a href={js.source}>TypeScript</a>. Found
+a bug, or a file that won't open? <a href={issues}>Open an issue</a>.

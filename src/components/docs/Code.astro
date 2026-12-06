@@ -1,0 +1,16 @@
+---
+// A code block whose text is built in the page (a version, a URL), for MDX, where a fenced block can't
+// interpolate. Highlighted as the Markdown code blocks are: keep in step with markdown.shikiConfig in
+// astro.config.mjs.
+import { Code as AstroCode } from 'astro:components';
+import type { ComponentProps } from 'astro/types';
+
+interface Props {
+  code: string;
+  lang: ComponentProps<typeof AstroCode>['lang'];
+}
+
+const { code, lang } = Astro.props;
+---
+
+<AstroCode code={code} lang={lang} theme="dracula" wrap />
