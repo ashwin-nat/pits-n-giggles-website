@@ -22,14 +22,14 @@ A file holds either or both. `f.contents` says which:
 <Tabs syncKey="lang">
   <TabItem label="Python">
     ```python
-    f.contents.has_lap_telemetry     # bool
-    f.contents.session_data_entry    # its entry name, or None
+    f.contents.lap_telemetry     # bool
+    f.contents.session_data      # its entry name, or None
     ```
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
-    f.contents.lap_telemetry;        // boolean
-    f.contents.session_data;         // its entry name, or null
+    f.contents.lap_telemetry;    // boolean
+    f.contents.session_data;     // its entry name, or null
     ```
   </TabItem>
 </Tabs>
@@ -46,33 +46,18 @@ The file's name means nothing to the format: renaming a file changes nothing a r
 
 `f.session` holds what's true of the whole session: the track (`track.name`, and the game's
 `track.id`), `session_type` as the game names it (`"Race"`, `"Short Qualifying"`, ...), the game
-(`formula`, `game_year`, `game_version`), and `timestamp`, when the file was written. The
+(`formula`, `game_year`, `game_version`), and `timestamp`, when the file was written. `laps.count` is
+the number of laps recorded across all drivers, and `laps.session_best` the fastest valid one. The
 [spec](/docs/pngt/spec/#sessionjson) lists every field.
 
-Two fields need care:
+Some fields need care:
 
 - `session_uid` is the game's identifier for the session, a 64-bit number. It's an `int` in Python and
   a string in TypeScript, where a number would round it. It isn't unique: two players who record the
   same session get the same value.
 - Fields added to the format later (`track_length_m`, `player_index`, `sector_starts_m`,
   `ers_max_capacity_j`) are `None` in Python, `null` in TypeScript, in files written before them.
-
-The lap count and the session's best lap are where the two languages differ:
-
-<Tabs syncKey="lang">
-  <TabItem label="Python">
-    ```python
-    f.session.laps_count        # laps recorded, across all drivers
-    f.session.session_best      # the fastest valid lap, or None
-    ```
-  </TabItem>
-  <TabItem label="TypeScript">
-    ```ts
-    f.session.laps.count;       // laps recorded, across all drivers
-    f.session.laps.session_best;  // the fastest valid lap, or null
-    ```
-  </TabItem>
-</Tabs>
+  So is `laps.session_best` when no driver set a valid time.
 
 ## Drivers
 
@@ -286,8 +271,6 @@ time, say from a web API, send the manifest too, and decode with the low-level p
     manifest = pngt.parse_manifest(manifest_json, version)
     arrays = pngt.decode_lap(lap_bytes, manifest, sensors=["throttle"])
     ```
-
-    `decode_lap()` raises `ValueError` for bytes that aren't a lap.
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
@@ -297,9 +280,10 @@ time, say from a web API, send the manifest too, and decode with the low-level p
     const arrays = decodeLap(lapBytes, manifest, { sensors: ["throttle"] });
     ```
 
-    Both are synchronous. `decodeLap()` throws `CorruptedTelemetryError` for bytes that aren't a lap.
+    Both are synchronous.
   </TabItem>
 </Tabs>
 
-`version` is the file's format version, and a file's own manifest is `f.manifest`. See the spec for
+Bytes that aren't a lap raise `CorruptedTelemetryError`. `version` is the file's format version,
+and a file's own manifest is `f.manifest`. See the spec for
 [how laps are stored](/docs/pngt/spec/#lap-telemetry-driversnnlap_nnnnpz).

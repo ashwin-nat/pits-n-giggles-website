@@ -146,7 +146,8 @@ function pythonReference(version) {
     const venv = path.join(tmp, 'venv');
     run(python, ['-m', 'venv', venv]);
     const venvPython = path.join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    run(venvPython, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check',
+    // No cache: right after a release, pip's cached index doesn't have the new version yet.
+    run(venvPython, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '--no-cache-dir',
       `${PY_PACKAGE}==${version}`, 'griffe>=2,<3']);
     const out = path.join(tmp, 'python.mdx');
     run(venvPython, ['-I', path.join(ROOT, 'scripts/pngt_reference.py'), out]);
