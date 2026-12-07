@@ -1,9 +1,13 @@
 ---
 // Starlight's page frame, then the site's footer under the whole page, beside the fixed sidebar
 // rather than in the narrow content column. Starlight's own footer (previous / next) is unchanged.
+// Also the code blocks' copy buttons.
 import Default from '@astrojs/starlight/components/PageFrame.astro';
 import SiteFooter from '../Footer.astro';
+import CopyCodeButtons from '../CopyCodeButtons.astro';
 ---
+
+<CopyCodeButtons />
 
 <Default>
   <slot name="header" slot="header" />
