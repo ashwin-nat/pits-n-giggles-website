@@ -3,6 +3,7 @@ import { getCollection, render } from 'astro:content';
 import BlogLayout from '../../layouts/BlogLayout.astro';
 import dayjs from 'dayjs';
 import { Image } from 'astro:assets';
+import CopyCodeButtons from '../../components/CopyCodeButtons.astro';
 
 // Generate static paths for all blog posts
 export async function getStaticPaths() {
@@ -245,6 +246,7 @@ const ogUrl = `https://www.pitsngiggles.com/blog/${entry.id}`;
           <div class="prose prose-invert prose-lg font-body leading-normal max-w-none">
             <Content />
           </div>
+          <CopyCodeButtons />
         </div>
       </div>
 

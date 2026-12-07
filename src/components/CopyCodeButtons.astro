@@ -1,0 +1,53 @@
+---
+// A copy button on every code block (Shiki's pre.astro-code) of the page it is in: the blog's posts and
+// the docs' pages. Expressive Code, which has one, is off (see astro.config.mjs). Styled in
+// src/styles/code-copy.css.
+---
+
+<script>
+  const COPIED_FOR_MS = 2000;
+
+  const COPY_ICON =
+    '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const COPIED_ICON =
+    '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  function setState(button: HTMLButtonElement, copied: boolean) {
+    const label = copied ? 'Copied' : 'Copy code';
+    button.innerHTML = `${copied ? COPIED_ICON : COPY_ICON}<span class="code-copy-label">${label}</span>`;
+    button.dataset.copied = String(copied);
+  }
+
+  // The clipboard API needs a secure context (https, or localhost): without it, no buttons.
+  if (navigator.clipboard) {
+    for (const pre of document.querySelectorAll<HTMLPreElement>('pre.astro-code')) {
+      // A wrapper to hold the button, so it stays put when a long line scrolls the block sideways.
+      const wrapper = document.createElement('div');
+      wrapper.className = 'code-copy';
+      pre.replaceWith(wrapper);
+      wrapper.append(pre);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'code-copy-button';
+      setState(button, false);
+
+      let reset: number | undefined;
+      button.addEventListener('click', async () => {
+        // Shiki puts each line in a span, with a newline between them, so textContent is the source.
+        // Blank lines at either end (some posts' fences have them) are dropped; the first line's indent is kept.
+        const text = (pre.querySelector('code') ?? pre).textContent ?? '';
+        try {
+          await navigator.clipboard.writeText(text.replace(/^\s*\n/, '').replace(/\n\s*$/, ''));
+        } catch {
+          return;
+        }
+        setState(button, true);
+        clearTimeout(reset);
+        reset = window.setTimeout(() => setState(button, false), COPIED_FOR_MS);
+      });
+
+      wrapper.append(button);
+    }
+  }
+</script>

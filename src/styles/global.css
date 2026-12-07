@@ -3,6 +3,7 @@
 @plugin '@tailwindcss/typography';
 
 @import './theme.css';
+@import './code-copy.css';
 
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
