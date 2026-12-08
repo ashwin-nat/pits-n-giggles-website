@@ -6,13 +6,18 @@
 //   as types only.
 // - Members inherited from elsewhere go: `message`, `stack` and `cause` from Error on every error class.
 // - "Overrides", "Inherited from" and "Implementation of" notes go with them.
-// - Every exported class must be an error, and /node may add only functions: the sidebar lists the
-//   classes as Errors, and of /node, only its functions. Either failing stops the build.
+// - Every export must be of a kind the sidebar lists (functions, interfaces, type aliases and classes;
+//   of /node, only functions), and every class an error, as the sidebar lists classes as Errors.
+//   Either failing stops the build.
+// - A comment's `@throws` tags become one "Throws" list, as the Python reference's Raises is.
+// - A `{@link}` TypeDoc can't resolve stops the build. It would render as plain text, and
+//   starlight-typedoc doesn't run TypeDoc's own link validation.
 // - Function pages are titled `open()`, as the Python reference's are.
 // - What only `@pits_n_giggles/pngt/node` has, its `open(path)`, gets a "Node" badge in the sidebar and a
 //   note on its page.
 
 import {
+  CommentTag,
   Converter,
   DeclarationReflection,
   PageEvent,
@@ -21,6 +26,16 @@ import {
 } from 'typedoc';
 
 const NODE_MODULE = '@pits_n_giggles/pngt/node';
+
+// What the TypeScript group in astro.config.mjs lists of each import path, by the folders TypeDoc writes
+// each kind to. Anything else stops the build, rather than leaving pages the sidebar doesn't reach.
+const SIDEBAR = {
+  '@pits_n_giggles/pngt': {
+    kinds: ReflectionKind.Function | ReflectionKind.Interface | ReflectionKind.TypeAlias | ReflectionKind.Class,
+    listed: 'functions, interfaces, type aliases and classes',
+  },
+  [NODE_MODULE]: { kinds: ReflectionKind.Function, listed: 'functions' },
+};
 
 /** @param {import('typedoc').Application} app */
 export function load(app) {
@@ -38,12 +53,19 @@ export function load(app) {
           project.removeReflection(reflection);
         }
       }
-      const nodeModule = project.getChildByName(NODE_MODULE);
-      for (const child of nodeModule?.children ?? []) {
-        if (!child.kindOf(ReflectionKind.Function | ReflectionKind.Reference)) {
-          throw new Error(`typedoc/plugin.mjs: ${NODE_MODULE} adds ${child.name}, which isn't a function, ` +
-            'but the sidebar lists only its functions. Add its folder to the TypeScript group in astro.config.mjs.');
+      for (const [moduleName, { kinds, listed }] of Object.entries(SIDEBAR)) {
+        const module = project.getChildByName(moduleName);
+        if (!module) throw new Error(`typedoc/plugin.mjs: no module ${moduleName}`);
+        for (const child of module.children ?? []) {
+          if (!child.kindOf(kinds | ReflectionKind.Reference)) {
+            throw new Error(`typedoc/plugin.mjs: ${moduleName} exports ${child.name}, a ` +
+              `${ReflectionKind.singularString(child.kind)}, but the sidebar lists only its ${listed}. ` +
+              'Add its folder to the TypeScript group in astro.config.mjs, and its kind here.');
+          }
         }
+      }
+      for (const reflection of Object.values(project.reflections)) {
+        if (reflection.comment) mergeThrows(reflection.comment);
       }
       for (const reflection of project.getReflectionsByKind(ReflectionKind.Class)) {
         if (!isError(reflection)) {
@@ -70,6 +92,29 @@ export function load(app) {
     -100,
   );
 
+  // After TypeDoc resolves links (its LinkResolverPlugin, at -300): one without a target names nothing
+  // in the package. Checked while converting, as TypeDoc logs an error thrown while rendering and carries
+  // on, so the build would pass.
+  app.converter.on(
+    Converter.EVENT_RESOLVE_END,
+    (context) => {
+      const unresolved = [];
+      for (const reflection of Object.values(context.project.reflections)) {
+        const comment = reflection.comment;
+        if (!comment) continue;
+        for (const part of [...comment.summary, ...comment.blockTags.flatMap((tag) => tag.content)]) {
+          if (part.kind === 'inline-tag' && part.tag.startsWith('@link') && part.target === undefined) {
+            unresolved.push(`{${part.tag} ${part.text}} in ${reflection.getFullName()}`);
+          }
+        }
+      }
+      if (unresolved.length) {
+        throw new Error(`typedoc/plugin.mjs: links that name nothing in the package:\n  ${unresolved.join('\n  ')}`);
+      }
+    },
+    -400,
+  );
+
   // After starlight-typedoc has put the frontmatter on the page (at the default priority).
   app.renderer.on(
     PageEvent.END,
@@ -94,6 +139,23 @@ export function load(app) {
     },
     -100,
   );
+}
+
+/**
+ * A comment's `@throws` tags as one, a list with an item per tag, where the first was. TypeDoc gives
+ * each its own "Throws" heading; one heading over a list reads as the Python reference's Raises.
+ */
+function mergeThrows(comment) {
+  const throws = comment.blockTags.filter((tag) => tag.tag === '@throws');
+  if (!throws.length) return;
+  const content = throws.flatMap((tag, i) => [
+    { kind: 'text', text: i ? '\n- ' : '- ' },
+    // A description's line breaks would end its list item.
+    ...tag.content.map((part) => (part.kind === 'text' ? { ...part, text: part.text.replace(/\s*\n\s*/g, ' ') } : part)),
+  ]);
+  const first = comment.blockTags.indexOf(throws[0]);
+  comment.blockTags = comment.blockTags.filter((tag) => tag.tag !== '@throws');
+  comment.blockTags.splice(first, 0, new CommentTag('@throws', content));
 }
 
 /** Whether a class extends Error, directly or through another class of the package. */

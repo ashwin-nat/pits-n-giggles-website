@@ -48,14 +48,15 @@ These pages describe `pngt` {py.version} for Python, on <a href={py.pypi}>PyPI</
         for driver in f.drivers:
             print(driver.driver_index, driver.name, len(f.laps(driver)))
 
-        arrays = f.read_lap(5, 12, sensors=["throttle"])
-        print(arrays[pngt.LAP_DISTANCE])    # metres from the start line
-        print(arrays["throttle"])           # throttle at each sample, in %
+        lap = f.lap(5, 12)
+        print(lap.lap_time_ms, lap.valid)
+        print(lap.get_sensor("lap_distance"))  # metres from the line
+        print(lap.get_sensor("throttle"))      # at each sample, in %
     ```
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
-    import { open, LAP_DISTANCE } from "@pits_n_giggles/pngt/node";
+    import { open } from "@pits_n_giggles/pngt/node";
 
     const f = await open("race.pngt");
     console.log(f.session.track.name, f.session.session_type);
@@ -63,9 +64,10 @@ These pages describe `pngt` {py.version} for Python, on <a href={py.pypi}>PyPI</
       console.log(driver.driver_index, driver.name, f.laps(driver).length);
     }
 
-    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
-    console.log(arrays[LAP_DISTANCE]);  // metres from the start line
-    console.log(arrays["throttle"]);    // throttle at each sample, in %
+    const lap = f.lap(5, 12);
+    console.log(lap.lap_time_ms, lap.valid);
+    console.log(lap.getSensor("lap_distance"));  // metres from the line
+    console.log(lap.getSensor("throttle"));      // at each sample, in %
     ```
 
     This opens a file by path, in Node. In a browser, import from `@pits_n_giggles/pngt` and give
@@ -73,9 +75,10 @@ These pages describe `pngt` {py.version} for Python, on <a href={py.pypi}>PyPI</
   </TabItem>
 </Tabs>
 
-`5` is the driver's index, the game's number for the car, and `12` the lap number. A lap comes back as
-a map of float32 arrays of the same length, one value per sample: where the car was on the lap, the time
-into the lap, and each sensor asked for.
+`5` is the driver's index, the game's number for the car, and `12` the lap number. A lap has its
+details, such as the lap time and whether it was valid, and its telemetry: float32 arrays of the same
+length, one value per sample, for where the car was on the lap, the time into the lap, and each sensor
+the file recorded. An array is decoded the first time you ask for it.
 
 ## In these docs
 

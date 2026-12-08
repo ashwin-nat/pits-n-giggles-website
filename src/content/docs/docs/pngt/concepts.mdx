@@ -35,7 +35,7 @@ A file holds either or both. `f.contents` says which:
 </Tabs>
 
 A file without lap telemetry still opens. Reading `session`, `drivers` or `sensors`, or calling
-`laps()` or the lap read, then raises `SectionNotPresentError`.
+`laps()`, `lap()` or the availability checks, then raises `SectionNotPresentError`.
 
 `f.version` is the file's format version, 1 or 2. The libraries read both the same way; the difference
 is in [precision](#precision-version-1-and-2).
@@ -47,7 +47,8 @@ The file's name means nothing to the format: renaming a file changes nothing a r
 `f.session` holds what's true of the whole session: the track (`track.name`, and the game's
 `track.id`), `session_type` as the game names it (`"Race"`, `"Short Qualifying"`, ...), the game
 (`formula`, `game_year`, `game_version`), and `timestamp`, when the file was written. `laps.count` is
-the number of laps recorded across all drivers, and `laps.session_best` the fastest valid one. The
+the number of laps recorded across all drivers, counting laps the file holds no telemetry for, and
+`laps.session_best` the fastest valid one. The
 [spec](/docs/pngt/spec/#sessionjson) lists every field.
 
 Some fields need care:
@@ -86,8 +87,9 @@ it.
   </TabItem>
 </Tabs>
 
-Looking up a driver the file doesn't list raises `DriverNotFoundError`. `player` is `None` or `null`
-when the file doesn't say who recorded it, as older files don't.
+Looking up a driver the file doesn't list raises `DriverNotFoundError`, whose `available` lists the
+ones it does. `player` is `None` or `null` when the file doesn't say who recorded it, as older files
+don't.
 
 A driver also has a `name`, `team` and `car_number` as the game gives them, and `nationality` and
 `platform`, which can be `None` or `null`.
@@ -96,12 +98,35 @@ A driver also has a `name`, `team` and `car_number` as the game gives them, and 
 with `is_telemetry_public` false, but have no laps: `laps()` returns an empty list for them. That's not
 an error.
 
-`laps()` and the lap read take a driver either by `driver_index` or as a driver object.
+`laps()`, `lap()` and the availability checks take a driver either by `driver_index` or as a driver
+object.
 
 ## Laps
 
-`f.laps(driver)` is a driver's laps, from the file's metadata: no telemetry is decoded. Every lap the
-driver finished or was on when the file was written is there, invalid ones included.
+`f.laps(driver)` is a driver's laps with telemetry, in the file's order, and `f.lap(driver, n)` the
+one with lap number `n`. Every lap the driver finished or was on when the file was written is there,
+invalid ones included. A lap whose telemetry is missing from the file isn't. Asking `lap()` for a lap
+the file holds no telemetry for raises `LapNotFoundError`. To check first:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    f.is_driver_available(5)    # whether it holds driver 5's laps
+    f.is_lap_available(5, 12)   # whether f.lap(5, 12) would work
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    f.isDriverAvailable(5);     // whether it holds driver 5's laps
+    f.isLapAvailable(5, 12);    // whether f.lap(5, 12) would work
+    ```
+  </TabItem>
+</Tabs>
+
+Both are false, rather than an error, for a driver the file doesn't list.
+
+Each call to `laps()` or `lap()` returns new lap objects. A lap keeps the arrays it has decoded, so
+they go when you drop the lap. A lap's fields:
 
 | Field | Meaning |
 |---|---|
@@ -172,37 +197,46 @@ sensors, carry discrete ones forward.
 Discrete sensors are numbers, `-1` for reverse gear say, not names. The catalogue
 [names their values](/docs/pngt/sensors/#values-of-discrete-sensors).
 
-## Lap arrays
+## A lap's arrays
 
-The lap read returns a lap as a plain map from key to a float32 array: a `dict` of numpy arrays in
-Python, a `Record` of `Float32Array`s in TypeScript. It holds:
+`get_sensor(key)` in Python, `getSensor(key)` in TypeScript, returns one of a lap's arrays: a read-only
+numpy float32 array in Python, a `Float32Array` in TypeScript. A lap holds:
 
-- `lap_distance` (`LAP_DISTANCE`): metres from the start line. It increases through the lap, and can
-  be negative before the line, at the start of a race.
-- `lap_time_ms` (`LAP_TIME_MS`): milliseconds into the lap.
-- each sensor the lap holds, in the sensor's unit.
+- `lap_distance`: metres from the start line. It increases through the lap, and can be negative before
+  the line, at the start of a race.
+- `lap_time_ms`: milliseconds into the lap.
+- every sensor in `f.sensors`, in the sensor's unit.
 
-These two are always there; they aren't sensors, and aren't in `f.sensors`. Every array has the lap's
-`num_points` values, one per sample, and the samples are where the car was on track, not at fixed times.
+The first two aren't sensors, and aren't in `f.sensors`. Every array has the lap's `num_points` values,
+one per sample, and the samples are where the car was on track, not at fixed times.
 
-Passing `sensors` decodes only those sensors; leaving it out decodes all of them. A
-lap holds only the sensors recorded during it, so a sensor `f.sensors` lists can be missing from a lap.
-Its key is then absent from the result, not an array of NaN:
+Every lap holds every sensor `f.sensors` lists, so the same keys work on any lap of the file. A key the
+file doesn't list returns `None` or `null`, not an error:
 
 <Tabs syncKey="lang">
   <TabItem label="Python">
     ```python
-    arrays = f.read_lap(5, 12, sensors=["throttle"])
-    throttle = arrays.get("throttle")   # None if lap 12 lacks it
+    lap = f.lap(5, 12)
+    lap.get_sensor("throttle")      # a float32 array
+    lap.get_sensor("no.such.key")   # None
     ```
+
+    The first `get_sensor()` reads the lap from the file, so it needs the file open: after
+    `f.close()` it raises `FileClosedError`.
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
-    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
-    const throttle = arrays["throttle"];  // undefined if lap 12 lacks it
+    const lap = f.lap(5, 12);
+    lap.getSensor("throttle");      // a Float32Array
+    lap.getSensor("no.such.key");   // null
     ```
+
+    `getSensor()` returns the same array every time it's asked for a key. Copy it before writing to
+    it, or the next caller sees your changes.
   </TabItem>
 </Tabs>
+
+An array is decoded on the first call for its key, and kept with the lap.
 
 **Missing samples are NaN**, the only missing value. Any other number is a real reading, `-1` included.
 
@@ -227,11 +261,14 @@ names are the same in both languages:
 | `MalformedSessionError` | The session, the drivers, a driver's laps or the session data are missing or broken |
 | `EntryTooLargeError` | A part of the file claims to be over 256 MiB unpacked, which no real file is |
 | `SectionNotPresentError` | A read needs a [section](#the-file-and-its-sections) the file doesn't hold. Its `section` says which |
-| `DriverNotFoundError` | The file doesn't list the driver, or holds no telemetry for the lap asked for |
+| `DriverNotFoundError` | The file doesn't list the driver. Its `available` lists the ones it does |
+| `LapNotFoundError` | The file holds no telemetry for the lap. Its `available` lists the driver's laps that it does |
 | `CorruptedTelemetryError` | A lap's telemetry is there but won't decode |
+| `FileClosedError` | Python only: a read needs the file after it was closed |
 
-Opening raises the first seven. Reads raise the last three, `EntryTooLargeError`, and for the session
-data, `MalformedSessionError`. Opening by path can also raise the usual file errors, such as a missing file: `OSError` in Python, Node's errors in TypeScript.
+Opening raises the first seven. Reads raise the rest, `EntryTooLargeError`, and for the session data,
+`MalformedSessionError`. Opening by path can also raise the usual file errors, such as a missing file:
+`OSError` in Python, Node's errors in TypeScript.
 
 <Tabs syncKey="lang">
   <TabItem label="Python">
@@ -255,35 +292,7 @@ data, `MalformedSessionError`. Opening by path can also raise the usual file err
     }
     ```
 
-    In TypeScript the async calls, `open()`, `readLap()` and the session data reads, reject rather
-    than throw.
+    `open()` rejects rather than throws, as it returns a promise. Every other call is synchronous
+    and throws.
   </TabItem>
 </Tabs>
-
-## Lap bytes away from their file
-
-A lap's telemetry doesn't say how it's encoded: the file's manifest does. If you serve laps one at a
-time, say from a web API, send the manifest too, and decode with the low-level pair:
-
-<Tabs syncKey="lang">
-  <TabItem label="Python">
-    ```python
-    manifest = pngt.parse_manifest(manifest_json, version)
-    arrays = pngt.decode_lap(lap_bytes, manifest, sensors=["throttle"])
-    ```
-  </TabItem>
-  <TabItem label="TypeScript">
-    ```ts
-    import { parseManifest, decodeLap } from "@pits_n_giggles/pngt";
-
-    const manifest = parseManifest(manifestJson, version);
-    const arrays = decodeLap(lapBytes, manifest, { sensors: ["throttle"] });
-    ```
-
-    Both are synchronous.
-  </TabItem>
-</Tabs>
-
-Bytes that aren't a lap raise `CorruptedTelemetryError`. `version` is the file's format version,
-and a file's own manifest is `f.manifest`. See the spec for
-[how laps are stored](/docs/pngt/spec/#lap-telemetry-driversnnlap_nnnnpz).

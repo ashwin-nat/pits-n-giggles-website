@@ -153,10 +153,10 @@ Driver 5's throttle on lap 12, against the distance along the lap:
     import pngt
 
     with pngt.open("race.pngt") as f:
-        arrays = f.read_lap(5, 12, sensors=["throttle"])
+        lap = f.lap(5, 12)
 
-        distance = arrays[pngt.LAP_DISTANCE]    # metres
-        throttle = arrays.get("throttle")       # %, None if lap 12 lacks it
+        distance = lap.get_sensor("lap_distance")  # metres
+        throttle = lap.get_sensor("throttle")      # %, or None
         if throttle is not None:
             for d, t in zip(distance, throttle):
                 print(f"{d:7.1f} m  {t:5.1f} %")
@@ -164,14 +164,14 @@ Driver 5's throttle on lap 12, against the distance along the lap:
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
-    import { open, LAP_DISTANCE } from "@pits_n_giggles/pngt";
+    import { open } from "@pits_n_giggles/pngt";
 
     const f = await open(file);
-    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
+    const lap = f.lap(5, 12);
 
-    const distance = arrays[LAP_DISTANCE];  // metres
-    const throttle = arrays["throttle"];    // %, undefined if lap 12 lacks it
-    if (throttle !== undefined) {
+    const distance = lap.getSensor("lap_distance")!;  // metres
+    const throttle = lap.getSensor("throttle");       // %, or null
+    if (throttle !== null) {
       distance.forEach((d, i) => {
         console.log(`${d.toFixed(1)} m  ${throttle[i].toFixed(1)} %`);
       });
@@ -180,8 +180,106 @@ Driver 5's throttle on lap 12, against the distance along the lap:
   </TabItem>
 </Tabs>
 
-A missing sample is NaN, and prints as `nan` or `NaN`. The unit is the sensor's own,
-`f.sensors["throttle"].unit`.
+`throttle` is `None` or `null` when the file didn't record throttle: `f.sensors` lists what it did.
+`lap_distance` and `lap_time_ms` are in every lap, hence TypeScript's `!`. A missing sample is NaN, and
+prints as `nan` or `NaN`. The unit is the sensor's own, `f.sensors["throttle"].unit`.
+
+## Print a lap as a table
+
+The first ten samples of a lap, one column per array:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    SENSORS = ["throttle", "brake", "speed"]
+
+    with pngt.open("race.pngt") as f:
+        lap = f.lap(5, 12)
+
+        keys = ["lap_distance", "lap_time_ms"]
+        keys += [key for key in SENSORS if key in f.sensors]
+        columns = [lap.get_sensor(key)[:10] for key in keys]
+
+        print(" ".join(f"{key:>12}" for key in keys))
+        for row in zip(*columns):
+            print(" ".join(f"{value:12.1f}" for value in row))
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open } from "@pits_n_giggles/pngt";
+
+    const SENSORS = ["throttle", "brake", "speed"];
+
+    const f = await open(file);
+    const lap = f.lap(5, 12);
+
+    const keys = ["lap_distance", "lap_time_ms"];
+    keys.push(...SENSORS.filter((key) => key in f.sensors));
+    const columns = keys.map((key) => lap.getSensor(key)!.slice(0, 10));
+
+    console.log(keys.map((key) => key.padStart(12)).join(" "));
+    for (let i = 0; i < columns[0].length; i++) {
+      const row = columns.map((column) => column[i].toFixed(1));
+      console.log(row.map((value) => value.padStart(12)).join(" "));
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+```
+lap_distance  lap_time_ms     throttle        speed
+         0.5          3.0         60.0        201.0
+        31.8         19.0         73.4        202.0
+        63.0         35.0         86.7        204.0
+```
+
+`lap_distance` and `lap_time_ms` are in every lap. Sensors depend on the file, so the table keeps
+only those `f.sensors` lists: this file recorded no `brake`. Every array has the lap's `num_points`
+values, so the columns line up sample for sample.
+
+## When the lap may not be there
+
+Check first, or catch the error, whose `available` lists the driver's laps with telemetry:
+
+<Tabs syncKey="lang">
+  <TabItem label="Python">
+    ```python
+    import pngt
+
+    with pngt.open("race.pngt") as f:
+        if not f.is_lap_available(5, 12):
+            print("No telemetry for lap 12 of driver 5")
+
+        try:
+            lap = f.lap(5, 12)
+        except pngt.LapNotFoundError as e:
+            print("Driver 5's laps:", e.available)
+    ```
+  </TabItem>
+  <TabItem label="TypeScript">
+    ```ts
+    import { open, LapNotFoundError } from "@pits_n_giggles/pngt";
+
+    const f = await open(file);
+    if (!f.isLapAvailable(5, 12)) {
+      console.log("No telemetry for lap 12 of driver 5");
+    }
+
+    try {
+      const lap = f.lap(5, 12);
+    } catch (e) {
+      if (!(e instanceof LapNotFoundError)) throw e;
+      console.log("Driver 5's laps:", e.available);
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+For a driver the file doesn't list, the check is false too, and `lap()` raises `DriverNotFoundError`
+instead.
 
 ## Read the session data
 
@@ -199,8 +297,8 @@ A missing sample is NaN, and prints as `nan` or `NaN`. The unit is the sensor's 
     import { open } from "@pits_n_giggles/pngt";
 
     const f = await open(file);
-    const data = await f.sessionData();      // an object, or null if none
-    const text = await f.sessionDataText();  // the JSON text, or null
+    const data = f.sessionData();      // an object, or null if none
+    const text = f.sessionDataText();  // the JSON text, or null
     ```
 
     `sessionData()` parses the JSON with `JSON.parse`, which rounds integers above 2^53. If you need

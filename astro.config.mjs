@@ -89,7 +89,6 @@ export default defineConfig({
               items: [
                 referenceGroup('Functions', [`${PY_REF}/functions`]),
                 referenceGroup('Classes', [`${PY_REF}/classes`]),
-                referenceGroup('Constants', [`${PY_REF}/constants`]),
                 referenceGroup('Exceptions', [`${PY_REF}/exceptions`]),
               ],
             },
@@ -100,7 +99,6 @@ export default defineConfig({
                 referenceGroup('Functions', [`${TS_REF}/functions`, `${TS_REF}/node/functions`]),
                 referenceGroup('Interfaces', [`${TS_REF}/interfaces`]),
                 referenceGroup('Type aliases', [`${TS_REF}/type-aliases`]),
-                referenceGroup('Constants', [`${TS_REF}/variables`]),
                 referenceGroup('Errors', [`${TS_REF}/classes`]),
               ],
             },
