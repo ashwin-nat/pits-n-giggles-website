@@ -17,6 +17,7 @@ import ast
 import json
 import re
 import sys
+from dataclasses import dataclass, field
 
 import griffe
 
@@ -31,12 +32,16 @@ SECTION_TITLES = {
 }
 
 
-def mdx_text(text: str) -> str:
-    """Escapes what MDX would read as JSX or expressions, outside `code` spans."""
+def mdx_text(text: str, links=None) -> str:
+    """Escapes what MDX would read as JSX or expressions, outside `code` spans. With `links`, a code
+    span naming a public name (`Lap`, `PngtFile.lap()`) becomes a link to it."""
     parts = re.split(r"(`[^`]*`)", text)
-    for i in range(0, len(parts), 2):
-        parts[i] = (parts[i].replace("{", "\\{").replace("}", "\\}")
-                    .replace("<", "&lt;").replace(">", "&gt;"))
+    for i in range(len(parts)):
+        if i % 2 == 0:
+            parts[i] = (parts[i].replace("{", "\\{").replace("}", "\\}")
+                        .replace("<", "&lt;").replace(">", "&gt;"))
+        elif links:
+            parts[i] = links.code_md(parts[i][1:-1])
     return "".join(parts)
 
 
@@ -54,7 +59,7 @@ def is_code(paragraph: str) -> bool:
                 and isinstance(tree.body[0].value, ast.Name))
 
 
-def prose(text: str) -> str:
+def prose(text: str, links) -> str:
     """Text as written: its paragraphs, with each run of example paragraphs as one Python code block."""
     out, code = [], []
 
@@ -68,33 +73,56 @@ def prose(text: str) -> str:
             code.append(paragraph)
         else:
             flush_code()
-            out.append(mdx_text(paragraph))
+            out.append(mdx_text(paragraph, links))
     flush_code()
     return "\n\n".join(out)
 
 
-def docstring(obj) -> tuple:
-    """The docstring as Markdown, and its `Attributes:` section's descriptions by name, which go in the
-    fields table. Parsed as Google style, which is how the package writes them."""
+@dataclass
+class Doc:
+    """A docstring as Markdown, less the sections that go in their own places: `Attributes:` in the
+    fields table, and for a function, `Args:` in its parameters table, `Returns:` under its return type
+    and `Raises:` in its Raises section. Descriptions are Markdown already, links included."""
+    text: str = ""
+    attributes: dict = field(default_factory=dict)
+    parameters: dict = field(default_factory=dict)
+    returns: str = ""
+    raises: list = field(default_factory=list)
+
+
+def docstring(obj, links) -> Doc:
+    """Parsed as Google style, which is how the package writes them."""
+    doc = Doc()
     if not obj.docstring:
-        return "", {}
-    out, attributes = [], {}
+        return doc
+
+    def md(text: str) -> str:
+        return mdx_text(text.replace("\n", " "), links)
+
+    out = []
     for section in obj.docstring.parse("google", warnings=False):
         kind = section.kind.value
         if kind == "text":
-            out.append(prose(section.value))
+            out.append(prose(section.value, links))
         elif kind == "attributes":
-            attributes.update({a.name: a.description for a in section.value})
+            doc.attributes.update({a.name: md(a.description) for a in section.value})
+        elif kind == "parameters" and obj.is_function:
+            doc.parameters.update({p.name: md(p.description) for p in section.value})
+        elif kind == "returns" and obj.is_function:
+            doc.returns = " ".join(md(r.description) for r in section.value)
+        elif kind == "raises" and obj.is_function:
+            doc.raises += [(str(r.annotation), md(r.description)) for r in section.value]
         elif kind in SECTION_TITLES:
             items = []
             for item in section.value:
                 label = str(item.annotation) if kind == "raises" else getattr(item, "name", "")
-                description = mdx_text(item.description.replace("\n", " "))
-                items.append(f"- `{label}`: {description}" if label else f"- {description}")
+                label = links.type_md(label, in_table=False) if label else ""
+                items.append(f"- {label}: {md(item.description)}" if label else f"- {md(item.description)}")
             out.append(f"**{SECTION_TITLES[kind]}**\n\n" + "\n".join(items))
         else:
             raise SystemExit(f"{obj.path}: no rendering for a docstring {kind!r} section")
-    return "\n\n".join(out), attributes
+    doc.text = "\n\n".join(out)
+    return doc
 
 
 def target(obj):
@@ -175,30 +203,63 @@ GROUPS = {"functions": "Functions", "classes": "Classes", "constants": "Constant
           "exceptions": "Exceptions"}
 
 
-class Links:
-    """Where each exported name's page is, for linking names in type cells."""
+def public_members(cls) -> tuple:
+    """A class's public fields, properties and methods, inherited ones included."""
+    members = [target(m) for name, m in cls.all_members.items() if not name.startswith("_")]
+    fields = [m for m in members if m.is_attribute and "property" not in m.labels]
+    properties = [m for m in members if m.is_attribute and "property" in m.labels]
+    methods = [m for m in members if m.is_function]
+    return fields, properties, methods
 
-    def __init__(self, base: str, group_of: dict) -> None:
+
+# A reference in a docstring's code span: `Lap`, `open()`, `PngtFile.sensors`, `PngtFile.lap()`.
+REFERENCE = re.compile(r"([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?(?:\(\))?")
+
+
+class Links:
+    """Where each exported name's page is, for linking names in type cells and docstrings.
+    `members` is each class's public members, True for those with a heading of their own
+    (properties and methods) and False for those in its fields table."""
+
+    def __init__(self, base: str, group_of: dict, members: dict) -> None:
         self.base = base
         self.group_of = group_of
+        self.members = members
 
     def url(self, name: str) -> str:
         return f"{self.base}/{self.group_of[name]}/{name.lower()}/"
 
-    def type_md(self, annotation: str) -> str:
+    def code_md(self, text: str) -> str:
+        """A docstring's code span: a link if it names a public name or a member of one, else as
+        written. A member the class doesn't have fails the sync: it's a typo, or a name since removed."""
+        match = REFERENCE.fullmatch(text)
+        if not match or match.group(1) not in self.group_of:
+            return f"`{text}`"
+        name, member = match.group(1), match.group(2)
+        url = self.url(name)
+        if member:
+            if member not in self.members.get(name, {}):
+                raise SystemExit(f"a docstring names `{text}`, but {name} has no public member {member}")
+            if self.members[name][member]:
+                url += f"#{member.lower()}"
+        return f"[`{text}`]({url})"
+
+    def type_md(self, annotation: str, in_table: bool = True) -> str:
         """An annotation as inline code, with each exported name in it a link to its page:
-        `Optional[SessionBest]` becomes `Optional[`, a linked `SessionBest`, and `]`."""
+        `Optional[SessionBest]` becomes `Optional[`, a linked `SessionBest`, and `]`. In a table, `|`
+        is escaped; outside one, the escape would show."""
+        code = (lambda text: f"`{table_cell(text)}`") if in_table else (lambda text: f"`{text}`")
         out, plain = [], ""
         for part in re.split(r"([A-Za-z_][A-Za-z0-9_]*)", annotation):
             if part in self.group_of:
                 if plain:
-                    out.append(f"`{table_cell(plain)}`")
+                    out.append(code(plain))
                     plain = ""
                 out.append(f"[`{part}`]({self.url(part)})")
             else:
                 plain += part
         if plain:
-            out.append(f"`{table_cell(plain)}`")
+            out.append(code(plain))
         return "".join(out)
 
 
@@ -207,12 +268,53 @@ def block(heading: str, code: str, doc: str) -> list:
     return out + [doc, ""] if doc else out
 
 
+def table(header: list, rows: list) -> list:
+    return (["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+            + ["| " + " | ".join(row) + " |" for row in rows] + [""])
+
+
+def callable_body(func, name: str, level: int, links: Links) -> list:
+    """A function's or method's signature and docstring, then, as TypeDoc's pages have them, its
+    parameters, return type and the errors it raises, with the package's types linked. `level` is the
+    sections' heading level."""
+    doc = docstring(func, links)
+    out = block("", signature(func, name), doc.text)
+    heading = "#" * level
+    params = [p for p in func.parameters if p.name not in ("self", "cls")]
+    if params:
+        with_default = any(p.default is not None for p in params)
+        with_docs = any(doc.parameters.get(p.name) for p in params)
+        header = (["Parameter", "Type"] + (["Default"] if with_default else [])
+                  + (["Description"] if with_docs else []))
+        rows = []
+        for p in params:
+            star = {"variadic positional": "*", "variadic keyword": "**"}.get(p.kind.value, "")
+            row = [f"`{star}{p.name}`", links.type_md(str(p.annotation)) if p.annotation is not None else ""]
+            if with_default:
+                row.append(f"`{table_cell(str(p.default))}`" if p.default is not None else "")
+            if with_docs:
+                row.append(table_cell(doc.parameters.get(p.name, "")))
+            rows.append(row)
+        out += [f"{heading} Parameters", ""] + table(header, rows)
+    if func.returns is not None:
+        out += [f"{heading} Returns", "", links.type_md(str(func.returns), in_table=False), ""]
+        if doc.returns:
+            out += [doc.returns, ""]
+    if doc.raises:
+        out += [f"{heading} Raises", ""]
+        for error, description in doc.raises:
+            error = links.type_md(error, in_table=False)
+            out.append(f"- {error}: {description}" if description else f"- {error}")
+        out.append("")
+    return out
+
+
 def fields_table(cls, fields: list, attribute_docs: dict, links: Links) -> list:
     is_enum = any(str(b) == "Enum" for b in cls.bases)
     # A dataclass field's value is its default. Anywhere else it's whatever __init__ assigns: not shown.
     is_dataclass = any("dataclass" in str(d.value) for d in cls.decorators)
-    descriptions = {f.name: f.docstring.value if f.docstring else attribute_docs.get(f.name, "")
-                    for f in fields}
+    descriptions = {f.name: mdx_text(f.docstring.value.replace("\n", " "), links) if f.docstring
+                    else attribute_docs.get(f.name, "") for f in fields}
     with_docs = any(descriptions.values())
 
     if is_enum:
@@ -224,7 +326,7 @@ def fields_table(cls, fields: list, attribute_docs: dict, links: Links) -> list:
     if with_docs:
         header.append("Description")
 
-    out = [f"## {heading}", "", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    rows = []
     for f in fields:
         row = [f"`{f.name}`"]
         if is_enum:
@@ -235,9 +337,9 @@ def fields_table(cls, fields: list, attribute_docs: dict, links: Links) -> list:
                 default = default_of(f)
                 row.append(f"`{table_cell(default)}`" if default else "")
         if with_docs:
-            row.append(table_cell(mdx_text(descriptions[f.name].replace("\n", " "))))
-        out.append("| " + " | ".join(row) + " |")
-    return out + [""]
+            row.append(table_cell(descriptions[f.name]))
+        rows.append(row)
+    return [f"## {heading}", ""] + table(header, rows)
 
 
 def name_list(names: list, links: Links) -> list:
@@ -246,8 +348,8 @@ def name_list(names: list, links: Links) -> list:
 
 
 def class_body(cls, exported: set, links: Links, subclasses: list) -> list:
-    doc, attribute_docs = docstring(cls)
-    out = block("", class_line(cls, exported), doc)
+    doc = docstring(cls, links)
+    out = block("", class_line(cls, exported), doc.text)
 
     # As TypeDoc's class pages have them.
     if bases := shown_bases(cls, exported):
@@ -255,21 +357,19 @@ def class_body(cls, exported: set, links: Links, subclasses: list) -> list:
     if subclasses:
         out += ["## Extended by", ""] + name_list(subclasses, links)
 
-    members = [target(m) for name, m in cls.all_members.items() if not name.startswith("_")]
-    fields = [m for m in members if m.is_attribute and "property" not in m.labels]
-    properties = [m for m in members if m.is_attribute and "property" in m.labels]
-    methods = [m for m in members if m.is_function]
-
+    fields, properties, methods = public_members(cls)
     if fields:
-        out += fields_table(cls, fields, attribute_docs, links)
+        out += fields_table(cls, fields, doc.attributes, links)
     if properties:
         out += ["## Properties", ""]
         for p in properties:
-            out += block(f"### {p.name}", f"{p.name}: {p.annotation}", docstring(p)[0])
+            out += block(f"### {p.name}", f"{p.name}: {p.annotation}", docstring(p, links).text)
+            if p.annotation is not None:
+                out += ["#### Type", "", links.type_md(str(p.annotation), in_table=False), ""]
     if methods:
         out += ["## Methods", ""]
         for m in methods:
-            out += block(f"### {m.name}()", signature(m, m.name), docstring(m)[0])
+            out += [f"### {m.name}()", ""] + callable_body(m, m.name, 4, links)
     return out
 
 
@@ -306,14 +406,17 @@ def main(out_path: str, base: str) -> None:
     unknown = [o.name for o in objs if o not in placed]
     if unknown:
         raise SystemExit(f"No rendering for: {unknown}")
-    links = Links(base, {o.name: group for group, members in grouped.items() for o in members})
+    members = {}
+    for c in grouped["classes"] + grouped["exceptions"]:
+        fields, properties, methods = public_members(c)
+        members[c.name] = {m.name: False for m in fields} | {m.name: True for m in properties + methods}
+    links = Links(base, {o.name: group for group, objs in grouped.items() for o in objs}, members)
     titles = {o.name: f"{o.name}()" if group == "functions" else o.name
               for group, members in grouped.items() for o in members}
 
     pages = []
     for f in grouped["functions"]:
-        pages.append(page("functions", f.name, titles[f.name], f,
-                          block("", signature(f, f.name), docstring(f)[0])))
+        pages.append(page("functions", f.name, titles[f.name], f, callable_body(f, f.name, 2, links)))
     all_classes = grouped["classes"] + grouped["exceptions"]
     subclasses = {c.name: sorted(s.name for s in all_classes if c.name in shown_bases(s, exported))
                   for c in all_classes}
@@ -323,13 +426,16 @@ def main(out_path: str, base: str) -> None:
                               class_body(c, exported, links, subclasses[c.name])))
     for c in grouped["constants"]:
         pages.append(page("constants", c.name, titles[c.name], c,
-                          block("", f"{c.name} = {c.value}", docstring(c)[0])))
+                          block("", f"{c.name} = {c.value}", docstring(c, links).text)))
 
     # The overview: the package docstring, then every name by group, as the TypeScript module page has it.
+    # A group with no names (0.3.0 has no constants) gets no heading.
     overview = []
-    if doc := docstring(pkg)[0]:
+    if doc := docstring(pkg, links).text:
         overview += [doc, ""]
     for group, label in GROUPS.items():
+        if not grouped[group]:
+            continue
         overview += [f"## {label}", ""]
         for o in sorted(grouped[group], key=lambda o: o.name.lower()):
             text = mdx_text(summary(o))

@@ -31,7 +31,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@pits_n_giggles/pngt": "0.1.1",
+    "@pits_n_giggles/pngt": "0.2.2",
     "@tailwindcss/typography": "^0.5.20",
     "starlight-typedoc": "~0.23.3",
     "typedoc": "~0.28.20",

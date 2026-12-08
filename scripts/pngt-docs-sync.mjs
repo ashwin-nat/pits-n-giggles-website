@@ -64,6 +64,15 @@ for (const doc of FORMAT_DOCS) {
 
 log(`Python reference for ${PY_PACKAGE} ${args.py}`);
 const pythonRef = pythonReference(args.py);
+// The sidebar lists the reference by group folder (astro.config.mjs): a group it doesn't list, such as
+// constants coming back, would be pages no one finds.
+const sidebar = fs.readFileSync(path.join(ROOT, 'astro.config.mjs'), 'utf8');
+for (const group of new Set(pythonRef.pages.map((page) => page.path.split('/')[0]))) {
+  if (!sidebar.includes(`\${PY_REF}/${group}\``)) {
+    fail(`the Python reference has ${group}/, but the sidebar in astro.config.mjs has no ` +
+      `referenceGroup for \`\${PY_REF}/${group}\`. Add one, then run this again.`);
+  }
+}
 
 // 2. Write.
 log(`pinning ${NPM_PACKAGE}@${args.js}`);

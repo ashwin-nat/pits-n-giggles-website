@@ -6,8 +6,8 @@ description: "Install pngt, open a .pngt file, look around it and read a lap."
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 This page goes through the libraries' README example a step at a time: open a file, see what's in it,
-and read one lap. The two languages differ only in naming, `read_lap()` in Python and `readLap()` in
-TypeScript, and in TypeScript `open()`, `readLap()` and the session data reads return promises.
+and read one lap. The two languages differ in method names, `get_sensor()` in Python and `getSensor()`
+in TypeScript, and in that TypeScript's `open()` returns a promise. Everything after it is synchronous.
 
 ## Install
 
@@ -40,7 +40,8 @@ TypeScript, and in TypeScript `open()`, `readLap()` and the session data reads r
     ```
 
     `pngt.open()` takes a path, as a `str` or a `Path`. Use the file as a context manager, as here, or
-    call `f.close()` when you're done with it.
+    call `f.close()` when you're done with it. A lap's telemetry is read from the file, so read it
+    before the file closes.
   </TabItem>
   <TabItem label="TypeScript">
     <Tabs syncKey="runtime">
@@ -146,41 +147,43 @@ First, a driver's laps:
   </TabItem>
 </Tabs>
 
-`f.laps(5)` is driver 5's laps: the lap number, the lap time in milliseconds (none for a lap that wasn't
-finished), whether it was valid, the tyres and more. It comes from the file's metadata, so it costs
-nothing. An empty list means the driver has no telemetry.
+`f.laps(5)` is driver 5's laps with telemetry: the lap number, the lap time in milliseconds (none for a
+lap that wasn't finished), whether it was valid, the tyres and more. Listing them decodes no telemetry.
+An empty list means the driver has none.
 
-Then the telemetry of one of them:
+Then one lap's telemetry:
 
 <Tabs syncKey="lang">
   <TabItem label="Python">
     ```python
-    arrays = f.read_lap(5, 12, sensors=["throttle"])
+    lap = f.lap(5, 12)
 
-    arrays[pngt.LAP_DISTANCE]   # metres from the start line, float32
-    arrays[pngt.LAP_TIME_MS]    # milliseconds into the lap, float32
-    arrays["throttle"]          # in f.sensors["throttle"].unit, float32
+    lap.get_sensor("lap_distance")  # metres from the start line
+    lap.get_sensor("lap_time_ms")   # milliseconds into the lap
+    lap.get_sensor("throttle")      # in f.sensors["throttle"].unit
     ```
 
-    The arrays are numpy arrays.
+    Each is a read-only numpy float32 array.
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
-    import { LAP_DISTANCE, LAP_TIME_MS } from "@pits_n_giggles/pngt";
+    const lap = f.lap(5, 12);
 
-    const arrays = await f.readLap(5, 12, { sensors: ["throttle"] });
-
-    arrays[LAP_DISTANCE];       // metres from the start line, Float32Array
-    arrays[LAP_TIME_MS];        // milliseconds into the lap, Float32Array
-    arrays["throttle"];         // in f.sensors["throttle"].unit, or undefined
+    lap.getSensor("lap_distance");  // metres from the start line
+    lap.getSensor("lap_time_ms");   // milliseconds into the lap
+    lap.getSensor("throttle");      // in f.sensors["throttle"].unit
     ```
+
+    Each is a `Float32Array`. Asking again for a key returns the same array, so don't write to it.
   </TabItem>
 </Tabs>
 
-This decodes lap 12 of driver 5. The arrays all have the same length, one value per sample along the
-lap. `lap_distance` and `lap_time_ms` always come back; `sensors` names the sensors to decode, and
-leaving it out decodes every sensor the lap holds. A lap holds only the sensors recorded during it, so
-a sensor can be missing from a lap even though `f.sensors` lists it.
+`f.lap(5, 12)` is lap 12 of driver 5. It holds every sensor `f.sensors` lists, plus `lap_distance` and
+`lap_time_ms`, all `lap.num_points` long, one value per sample along the lap. Each array is decoded the
+first time you ask for it. A key the file doesn't list gives `None` in Python and `null` in TypeScript.
+
+A lap the file holds no telemetry for raises `LapNotFoundError`, whose `available` lists the driver's
+laps that it does. `f.is_lap_available(5, 12)`, `isLapAvailable` in TypeScript, asks first.
 
 Missing samples are NaN. The libraries stop there: matching samples between laps,
 interpolating and deciding whether a lap is complete enough are up to you. [Concepts](/docs/pngt/concepts/)
@@ -196,7 +199,7 @@ has the details that help.
   </TabItem>
   <TabItem label="TypeScript">
     ```ts
-    const data = await f.sessionData();     // an object, or null
+    const data = f.sessionData();   // an object, or null
     ```
   </TabItem>
 </Tabs>
